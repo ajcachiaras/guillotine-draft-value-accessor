@@ -1,0 +1,1290 @@
+<title>The Block — Guillotine Auction Value Board</title>
+
+<style>
+  :root {
+    --ground:#f1f3f0; --surface:#fbfcfa; --surface2:#e8ebe7; --line:#d2d9d1;
+    --ink:#16211d; --ink2:#4a5b54; --ink3:#7d8b84;
+    --accent:#1a5c7a; --accent-soft:#dbe9ef; --accent-ink:#134458;
+    --good:#0f6b4f; --good-soft:#d8ece3;
+    --warn:#8a6412; --warn-soft:#f2e8cf;
+    --bad:#a33427;  --bad-soft:#f5dfda;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --r:3px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground:#0f1513; --surface:#171f1c; --surface2:#202a26; --line:#2d3934;
+      --ink:#e7ece9; --ink2:#a3b2ac; --ink3:#70817a;
+      --accent:#5cb3d6; --accent-soft:#17323d; --accent-ink:#8ccde6;
+      --good:#4dbd8e; --good-soft:#123328;
+      --warn:#d3a63c; --warn-soft:#33290f;
+      --bad:#e07160;  --bad-soft:#3a1c17;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground:#0f1513; --surface:#171f1c; --surface2:#202a26; --line:#2d3934;
+    --ink:#e7ece9; --ink2:#a3b2ac; --ink3:#70817a;
+    --accent:#5cb3d6; --accent-soft:#17323d; --accent-ink:#8ccde6;
+    --good:#4dbd8e; --good-soft:#123328;
+    --warn:#d3a63c; --warn-soft:#33290f;
+    --bad:#e07160;  --bad-soft:#3a1c17;
+  }
+  :root[data-theme="light"] {
+    --ground:#f1f3f0; --surface:#fbfcfa; --surface2:#e8ebe7; --line:#d2d9d1;
+    --ink:#16211d; --ink2:#4a5b54; --ink3:#7d8b84;
+    --accent:#1a5c7a; --accent-soft:#dbe9ef; --accent-ink:#134458;
+    --good:#0f6b4f; --good-soft:#d8ece3;
+    --warn:#8a6412; --warn-soft:#f2e8cf;
+    --bad:#a33427;  --bad-soft:#f5dfda;
+  }
+
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--ground); color:var(--ink);
+    font-family:var(--sans); font-size:14px; line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  .num { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+  .lab {
+    font-family:var(--mono); font-size:10px; text-transform:uppercase;
+    letter-spacing:.11em; color:var(--ink3);
+  }
+  h1,h2,h3 { margin:0; font-weight:600; text-wrap:balance; }
+  button { font-family:inherit; font-size:inherit; cursor:pointer; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible,
+  summary:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+
+  /* ---------- masthead + status rail ---------- */
+  .rail {
+    position:sticky; top:0; z-index:50;
+    background:var(--surface); border-bottom:1px solid var(--line);
+  }
+  .rail-top {
+    display:flex; align-items:baseline; gap:12px; flex-wrap:wrap;
+    padding:10px 16px 8px; border-bottom:1px solid var(--line);
+  }
+  .rail-top h1 { font-size:15px; letter-spacing:-.01em; }
+  .rail-top .sub { font-size:12px; color:var(--ink3); }
+  .rail-top .spacer { flex:1 1 auto; }
+
+  .gauges { display:flex; gap:1px; background:var(--line); overflow-x:auto; }
+  .gauge {
+    background:var(--surface); padding:8px 16px; min-width:104px; flex:1 0 auto;
+    display:flex; flex-direction:column; gap:2px;
+  }
+  .gauge .v { font-family:var(--mono); font-variant-numeric:tabular-nums;
+              font-size:20px; font-weight:600; letter-spacing:-.02em; line-height:1.1; }
+  .gauge .n { font-size:11px; color:var(--ink3); }
+  .gauge.hero { background:var(--accent-soft); }
+  .gauge.hero .v { color:var(--accent-ink); font-size:24px; }
+
+  /* ---------- layout ---------- */
+  .wrap {
+    display:grid; grid-template-columns:minmax(280px,320px) 1fr;
+    gap:1px; background:var(--line); min-height:calc(100vh - 100px);
+  }
+  @media (max-width:900px){ .wrap { grid-template-columns:1fr; } }
+  .col { background:var(--ground); padding:16px; display:flex; flex-direction:column; gap:16px; min-width:0; }
+  .side { position:sticky; top:100px; align-self:start; max-height:calc(100vh - 116px); overflow-y:auto; }
+  @media (max-width:900px){ .side { position:static; max-height:none; } }
+
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:var(--r); }
+  .card > .hd {
+    padding:9px 12px; border-bottom:1px solid var(--line);
+    display:flex; align-items:center; gap:8px;
+  }
+  .card > .bd { padding:12px; display:flex; flex-direction:column; gap:10px; }
+  details.card > summary {
+    padding:9px 12px; cursor:pointer; list-style:none;
+    display:flex; align-items:center; gap:8px;
+  }
+  details.card > summary::-webkit-details-marker { display:none; }
+  details.card > summary::after { content:"+"; margin-left:auto; color:var(--ink3); font-family:var(--mono); }
+  details.card[open] > summary::after { content:"–"; }
+  details.card[open] > summary { border-bottom:1px solid var(--line); }
+
+  /* ---------- form bits ---------- */
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
+  .field { display:flex; flex-direction:column; gap:3px; }
+  input[type=number], input[type=text], select, textarea {
+    font-family:var(--mono); font-size:13px; background:var(--ground); color:var(--ink);
+    border:1px solid var(--line); border-radius:var(--r); padding:5px 7px; width:100%;
+  }
+  textarea { font-size:12px; line-height:1.45; resize:vertical; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .btn {
+    background:var(--surface2); color:var(--ink); border:1px solid var(--line);
+    border-radius:var(--r); padding:5px 10px; font-size:12px; white-space:nowrap;
+  }
+  .btn:hover { border-color:var(--accent); color:var(--accent-ink); }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:var(--surface); font-weight:500; }
+  :root[data-theme="dark"] .btn.primary, .btn.primary { }
+  @media (prefers-color-scheme: dark) { .btn.primary { color:#0f1513; } }
+  :root[data-theme="dark"] .btn.primary { color:#0f1513; }
+  :root[data-theme="light"] .btn.primary { color:#fbfcfa; }
+  .btn.primary:hover { filter:brightness(1.08); }
+  .btn.mine { border-color:var(--accent); color:var(--accent-ink); }
+  .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+
+  /* ---------- roster ---------- */
+  .slotline { display:flex; align-items:center; gap:8px; padding:3px 0; border-bottom:1px dotted var(--line); }
+  .slotline:last-child { border-bottom:0; }
+  .slotline .s { font-family:var(--mono); font-size:10px; letter-spacing:.08em;
+                 color:var(--ink3); width:44px; flex:0 0 44px; }
+  .slotline .p { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
+  /* named 'vacant', not 'empty' — a global .empty placeholder rule lives further down */
+  .slotline .p.vacant { color:var(--ink3); font-style:italic; }
+  .slotline .c { font-family:var(--mono); font-variant-numeric:tabular-nums; font-size:12px; color:var(--ink2); }
+
+  /* ---------- table ---------- */
+  .tablewrap { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  thead th {
+    position:sticky; top:0; background:var(--surface2); z-index:2;
+    font-family:var(--mono); font-size:10px; text-transform:uppercase; letter-spacing:.09em;
+    color:var(--ink2); font-weight:500; text-align:right; padding:6px 8px;
+    border-bottom:1px solid var(--line); white-space:nowrap; cursor:pointer;
+  }
+  thead th:first-child, thead th.l { text-align:left; }
+  thead th.nosort { cursor:default; }
+  tbody td { padding:4px 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+  tbody td.l { text-align:left; }
+  tbody tr:hover { background:var(--surface); }
+  tbody tr.gone { opacity:.42; }
+  tbody tr.gone .pname { text-decoration:line-through; }
+  tbody tr.mine-row { background:var(--accent-soft); }
+  .pname { font-weight:500; }
+  .posbadge {
+    font-family:var(--mono); font-size:10px; letter-spacing:.06em; padding:1px 5px;
+    border-radius:var(--r); border:1px solid var(--line); color:var(--ink2); background:var(--ground);
+  }
+  td.money { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+  td.live { font-weight:600; }
+  .delta { font-family:var(--mono); font-size:11px; }
+  .up { color:var(--bad); } .down { color:var(--good); }
+  .bidin { width:52px; text-align:right; padding:2px 5px; font-size:12px; }
+  .mini { padding:2px 7px; font-size:11px; border-radius:var(--r); background:var(--surface2);
+          border:1px solid var(--line); color:var(--ink2); }
+  .mini:hover { border-color:var(--accent); color:var(--accent-ink); }
+  .mini.me { border-color:var(--accent); color:var(--accent-ink); font-weight:600; }
+
+  .verdict { font-family:var(--mono); font-size:10px; letter-spacing:.08em; padding:2px 6px;
+             border-radius:var(--r); font-weight:600; }
+  .v-value { background:var(--good-soft); color:var(--good); }
+  .v-fair  { background:var(--accent-soft); color:var(--accent-ink); }
+  .v-stretch{ background:var(--warn-soft); color:var(--warn); }
+  .v-pass  { background:var(--bad-soft); color:var(--bad); }
+
+  /* ---------- filters ---------- */
+  .filters { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .tabs { display:flex; gap:1px; background:var(--line); border:1px solid var(--line); border-radius:var(--r); overflow:hidden; }
+  .tabs button { background:var(--surface); border:0; padding:4px 11px; font-family:var(--mono);
+                 font-size:11px; letter-spacing:.06em; color:var(--ink2); }
+  .tabs button[aria-pressed="true"] { background:var(--accent); color:var(--surface); }
+  @media (prefers-color-scheme: dark){ .tabs button[aria-pressed="true"] { color:#0f1513; } }
+  :root[data-theme="dark"] .tabs button[aria-pressed="true"] { color:#0f1513; }
+  :root[data-theme="light"] .tabs button[aria-pressed="true"] { color:#fbfcfa; }
+
+  /* ---------- market strip ---------- */
+  .posmkt { display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--line);
+            border:1px solid var(--line); border-radius:var(--r); overflow:hidden; }
+  .posmkt > div { background:var(--surface); padding:7px 9px; display:flex; flex-direction:column; gap:1px; }
+  .posmkt .pv { font-family:var(--mono); font-variant-numeric:tabular-nums; font-size:15px; font-weight:600; }
+  .posmkt .pn { font-size:10px; color:var(--ink3); font-family:var(--mono); letter-spacing:.06em; }
+
+  /* ---------- notes ---------- */
+  /* ---------- targets + value finder ---------- */
+  .star {
+    background:none; border:0; padding:0 2px; font-size:13px; line-height:1;
+    color:var(--ink3); font-family:var(--mono);
+  }
+  .star:hover { color:var(--warn); }
+  .star.on { color:var(--warn); }
+  tbody tr.tgt-row td:first-child { box-shadow:inset 2px 0 0 var(--warn); }
+  .gap.pos { color:var(--good); font-weight:600; }
+  .gap.neg { color:var(--ink3); }
+  .teamtag { font-family:var(--mono); font-size:10px; color:var(--ink3); letter-spacing:.04em; }
+  .inj { font-family:var(--mono); font-size:9px; letter-spacing:.06em; color:var(--bad);
+         border:1px solid var(--bad); border-radius:2px; padding:0 3px; }
+
+  .tgtline { display:flex; align-items:center; gap:7px; padding:5px 0; border-bottom:1px dotted var(--line); }
+  .tgtline:last-child { border-bottom:0; }
+  .tgtline .nm { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis;
+                 white-space:nowrap; font-size:12.5px; }
+  .tgtline .pz { font-family:var(--mono); font-size:10px; color:var(--ink3); flex:0 0 20px; }
+  .tgtline input.ceil { width:46px; padding:2px 4px; font-size:11px; text-align:right; }
+  .tgtline .lv { font-family:var(--mono); font-variant-numeric:tabular-nums; font-size:12px;
+                 flex:0 0 34px; text-align:right; }
+  .tgtline.hit { background:var(--good-soft); }
+  .tgtline.hit .nm { font-weight:600; }
+  .tgtline.gone { opacity:.45; }
+  .tgtline.gone .nm { text-decoration:line-through; }
+  .chip { font-family:var(--mono); font-size:9px; letter-spacing:.06em; padding:1px 4px;
+          border-radius:2px; background:var(--surface2); color:var(--ink3); }
+  .chip.buy { background:var(--good-soft); color:var(--good); }
+  .chip.mine { background:var(--accent-soft); color:var(--accent-ink); }
+
+  .finder { display:flex; flex-direction:column; gap:0; }
+  .finder .fl { display:flex; align-items:center; gap:7px; padding:4px 0;
+                border-bottom:1px dotted var(--line); }
+  .finder .fl:last-child { border-bottom:0; }
+  .finder .fl .nm { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis;
+                    white-space:nowrap; font-size:12.5px; }
+
+  .note { font-size:12px; color:var(--ink2); line-height:1.55; }
+  .note b { color:var(--ink); font-weight:600; }
+  ul.tight { margin:0; padding-left:16px; display:flex; flex-direction:column; gap:7px; }
+  ul.tight li { font-size:12.5px; color:var(--ink2); line-height:1.5; }
+  ul.tight li b { color:var(--ink); }
+  .flag { border-left:2px solid var(--accent); padding:6px 0 6px 10px; font-size:12px; color:var(--ink2); }
+  .flag.warn { border-color:var(--warn); }
+  .empty { padding:36px 16px; text-align:center; color:var(--ink3); font-size:13px; }
+  code { font-family:var(--mono); font-size:11.5px; background:var(--surface2); padding:1px 4px; border-radius:2px; }
+</style>
+
+<div class="rail">
+  <div class="rail-top">
+    <h1>The Block</h1>
+    <span class="sub" id="leaguesub">18-team guillotine · $200 auction · half PPR</span>
+    <span class="spacer"></span>
+    <button class="btn" id="undoBtn">Undo last sale</button>
+    <button class="btn" id="resetBtn">Reset draft</button>
+  </div>
+  <div class="gauges">
+    <div class="gauge hero"><span class="v num" id="gInfl">—</span><span class="n">Market inflation</span></div>
+    <div class="gauge"><span class="v num" id="gMyBudget">—</span><span class="n">My budget left</span></div>
+    <div class="gauge"><span class="v num" id="gMyMax">—</span><span class="n">My max bid</span></div>
+    <div class="gauge"><span class="v num" id="gSlots">—</span><span class="n">My slots filled</span></div>
+    <div class="gauge"><span class="v num" id="gReserve">—</span><span class="n">Held for FAAB</span></div>
+    <div class="gauge"><span class="v num" id="gRate">—</span><span class="n">Pts per $ (market)</span></div>
+    <div class="gauge"><span class="v num" id="gGone">—</span><span class="n">Board cleared</span></div>
+  </div>
+</div>
+
+<div class="wrap">
+  <!-- ================= SIDEBAR ================= -->
+  <div class="col side">
+
+    <div class="card">
+      <div class="hd"><span class="lab">My roster</span><span class="spacer" style="flex:1"></span><span class="lab num" id="myspend">$0 spent</span></div>
+      <div class="bd" id="rosterBox" style="gap:0;"></div>
+    </div>
+
+    <div class="card">
+      <div class="hd">
+        <span class="lab">My targets</span>
+        <span style="flex:1"></span>
+        <span class="lab num" id="tgtCount">0</span>
+        <button class="mini" id="tgtEditBtn">edit list</button>
+      </div>
+      <div class="bd">
+        <div id="tgtBox" style="display:flex; flex-direction:column;"></div>
+        <div id="tgtEditor" style="display:none; flex-direction:column; gap:6px;">
+          <span class="note">One per line: <code>Player Name</code>, or <code>Player Name | 45</code> to set your own ceiling.</span>
+          <textarea id="tgtText" rows="7" placeholder="Bijan Robinson | 62&#10;Puka Nacua&#10;Brock Bowers | 18"></textarea>
+          <div class="row">
+            <button class="btn primary" id="tgtSave">Save list</button>
+            <button class="btn" id="tgtCancel">Cancel</button>
+          </div>
+          <span class="note" id="tgtMatch"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hd">
+        <span class="lab">Value finder</span>
+        <span style="flex:1"></span>
+        <label class="row" style="gap:4px; font-size:11px; color:var(--ink3);">
+          <input type="checkbox" id="finderNeed" checked style="width:auto;"> my needs
+        </label>
+      </div>
+      <div class="bd">
+        <div class="finder" id="finderBox"></div>
+        <div class="note">Ranked by <b>gap</b> — what this player is worth in <i>your</i> format minus what the room pays at his Sleeper ADP. A big positive gap means consensus is drafting him later than his projection justifies here.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hd"><span class="lab">Positional market</span></div>
+      <div class="bd">
+        <div class="posmkt" id="posmkt"></div>
+        <div class="note" id="posnote"></div>
+      </div>
+    </div>
+
+    <details class="card" id="setupCard">
+      <summary><span class="lab">League settings</span></summary>
+      <div class="bd">
+        <div class="grid3">
+          <div class="field"><span class="lab">Teams</span><input type="number" id="cTeams" value="18" min="2"></div>
+          <div class="field"><span class="lab">Budget</span><input type="number" id="cBudget" value="200" min="10"></div>
+          <div class="field"><span class="lab">Min bid</span><input type="number" id="cMin" value="1" min="1"></div>
+        </div>
+        <span class="lab">Starting lineup</span>
+        <div class="grid3">
+          <div class="field"><span class="lab">QB</span><input type="number" id="sQB" value="1" min="0"></div>
+          <div class="field"><span class="lab">RB</span><input type="number" id="sRB" value="2" min="0"></div>
+          <div class="field"><span class="lab">WR</span><input type="number" id="sWR" value="2" min="0"></div>
+        </div>
+        <div class="grid3">
+          <div class="field"><span class="lab">TE</span><input type="number" id="sTE" value="0" min="0"></div>
+          <div class="field"><span class="lab">Flex</span><input type="number" id="sFLEX" value="2" min="0"></div>
+          <div class="field"><span class="lab">Bench</span><input type="number" id="sBEN" value="1" min="0"></div>
+        </div>
+        <div class="field">
+          <span class="lab">League spend rate — <span class="num" id="spendLbl">92%</span></span>
+          <input type="range" id="cSpend" min="60" max="100" value="92">
+          <span class="note">How much of the league's $<span id="totalMoney">3,600</span> you expect to actually change hands at the draft. Lower it if rivals are hoarding rollover money — it drops every price on the board.</span>
+        </div>
+        <div class="field">
+          <span class="lab">My FAAB reserve — <span class="num" id="resLbl">$30</span></span>
+          <input type="range" id="cReserve" min="0" max="80" value="30">
+          <span class="note">Dollars you refuse to spend at the draft. Caps your max bid; the board flags any bid that eats into it.</span>
+        </div>
+      </div>
+    </details>
+
+    <details class="card" id="dataCard" open>
+      <summary><span class="lab">Projections</span></summary>
+      <div class="bd">
+        <div class="row">
+          <button class="btn primary" id="sleeperBtn">Load Sleeper data</button>
+          <button class="btn" id="sleeperLiveBtn">Refresh live</button>
+        </div>
+        <div class="note" id="sleeperNote"></div>
+        <div class="note" style="border-top:1px solid var(--line); padding-top:9px;">Or paste your own: <b>name, position, projected season points</b> per line. Tabs or commas, headers optional — a copy-paste out of FantasyPros or your platform's projections page will parse.</div>
+        <textarea id="paste" rows="5" placeholder="Bijan Robinson, RB, 287.4&#10;Ja'Marr Chase, WR, 279.1&#10;Josh Allen, QB, 341.8"></textarea>
+        <div class="row">
+          <button class="btn" id="loadBtn">Load pasted</button>
+          <button class="btn" id="demoBtn">Synthetic demo</button>
+        </div>
+        <div class="note" id="parseNote"></div>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary><span class="lab">How the number is built</span></summary>
+      <div class="bd">
+        <ul class="tight">
+          <li><b>Replacement level, not raw points.</b> The board fills every league starting slot from your projections — 18 QBs, 36 RBs, 36 WRs, then the best 36 left over into flex — and finds the best player at each position who <i>didn't</i> make it. That player is worth $0. Everyone else is priced on the points they add above him.</li>
+          <li><b>Points become dollars by share.</b> Sum every player's points-above-replacement, then hand out the league's discretionary money in proportion. That's the base price.</li>
+          <li><b>Inflation is the live part.</b> After each sale the board divides the money still in the room by the value still on the board. Underpays leave money behind and push every remaining price up; overpays push them down. That's the big number in the rail.</li>
+          <li><b>Positional drift rides on top.</b> If RBs are clearing 20% over base and WRs are going at par, the board shifts prices between positions and normalizes so the total still equals the money available.</li>
+          <li><b>Your max bid is not the price.</b> It's the smaller of what the player is worth right now and what you can afford while still filling every slot and protecting your reserve. Setting a ceiling on a target overrides it.</li>
+          <li><b>Gap is where the edge is.</b> Sleeper's ADP says where consensus drafts a player; the Nth pick off the board costs the Nth-highest price, so an ADP rank converts straight into a price. Gap is what he's worth <i>here</i> minus that price. It goes positive exactly where your format — 18 teams, no TE slot, two flex — disagrees with the 12-team leagues ADP is drawn from.</li>
+          <li><b>Tight end is the loudest disagreement.</b> On the current data TEs run about <span class="num">$7</span> below their ADP price, the largest bias of any position, because consensus prices them into a starting TE slot you don't have. A tight end who looks like a steal on other sites is usually a trap here. Quarterbacks lean the other way but only slightly — 18 starting QBs is scarcer than 12, though the position stays deep enough that no QB cracks the top of the board on value.</li>
+          <li><b>The finder mixes two kinds of bargain.</b> Genuinely underpriced starters, and cheap deep guys whose projection badly outruns their draft slot. The Live price next to each one tells you which you're looking at — both are worth having in an 18-team league, but only one of them wins you a week.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary><span class="lab">Guillotine adjustments</span></summary>
+      <div class="bd">
+        <ul class="tight">
+          <li><b>You only have to beat one team.</b> With 18 alive, a random week kills you 5.6% of the time; at four teams left it's 25%. Weight the roster toward being strong in November, not toward surviving September.</li>
+          <li><b>Never pay for the bench.</b> One bench slot, and it's worth exactly the minimum. Handcuffs, stashes and upside fliers are all money set on fire — the pool refills with a full roster of real players every time a team dies.</li>
+          <li><b>Rollover makes hoarding real.</b> Every dollar you don't spend is a dollar of FAAB against opponents who spent to zero. But the pool is barren until the first elimination, so the reserve has to be small enough that you survive to use it. $25–40 is the honest band.</li>
+          <li><b>No TE slot changes what a tight end is.</b> With no dedicated slot, a TE is only ever a flex play, so the board prices them against RBs and WRs at the same replacement line rather than on a TE-only curve. Expect a handful to clear it and the rest to sit at the minimum.</li>
+          <li><b>Expanding rosters cut both ways.</b> Extra slots later get filled from free agency, not from tonight — another argument for the reserve, and another reason not to buy depth now.</li>
+          <li><b>Buy the flat part of the curve.</b> In an 18-team league with 8 starters, the drop from WR20 to WR40 is small and the price gap is large. Let someone else pay $80 for the top of the board.</li>
+        </ul>
+      </div>
+    </details>
+  </div>
+
+  <!-- ================= BOARD ================= -->
+  <div class="col">
+    <div class="card">
+      <div class="hd" style="flex-wrap:wrap; gap:8px;">
+        <div class="tabs" id="posTabs">
+          <button data-pos="ALL" aria-pressed="true">All</button>
+          <button data-pos="QB" aria-pressed="false">QB</button>
+          <button data-pos="RB" aria-pressed="false">RB</button>
+          <button data-pos="WR" aria-pressed="false">WR</button>
+          <button data-pos="TE" aria-pressed="false">TE</button>
+          <button data-pos="TGT" aria-pressed="false">★</button>
+        </div>
+        <input type="text" id="search" placeholder="Search player" style="width:150px; font-family:var(--sans);">
+        <label class="row" style="gap:5px; font-size:12px; color:var(--ink2);">
+          <input type="checkbox" id="hideGone" checked style="width:auto;"> Hide sold
+        </label>
+        <label class="row" style="gap:5px; font-size:12px; color:var(--ink2);">
+          <input type="checkbox" id="needOnly" style="width:auto;"> Fills a slot I need
+        </label>
+        <span style="flex:1"></span>
+        <span class="lab" id="rowCount"></span>
+      </div>
+      <div class="tablewrap">
+        <table id="board">
+          <thead>
+            <tr>
+              <th class="l nosort" title="Target">★</th>
+              <th class="l" data-sort="name">Player</th>
+              <th class="l nosort">Pos</th>
+              <th data-sort="proj">Proj</th>
+              <th data-sort="vor">VOR</th>
+              <th data-sort="adpSort" title="Sleeper half-PPR average draft position">ADP</th>
+              <th data-sort="gap" title="Your-format value minus what the room pays at his ADP">Gap</th>
+              <th data-sort="live" title="Inflation-adjusted market price right now">Live</th>
+              <th data-sort="max">My max</th>
+              <th class="l nosort">Bid</th>
+              <th class="l nosort">Sold to</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="emptyMsg">Paste projections in the sidebar to build the board.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+var KEY = "guillotine-block-v2";
+var POS = ["QB","RB","WR","TE"];
+
+// Baked Sleeper snapshot. Regenerate with:  node refresh-sleeper.js
+// Shape: {season, fetched, scoring, source, players:[[name,pos,team,pts,adp,gp,injury], …]}
+var SLEEPER = /*SLEEPER_DATA_START*/{"season":"2026","fetched":"2026-08-11","scoring":"half_ppr","source":"Sleeper","players":[["Josh Allen","QB","BUF",361.5,24.2,18,null],["Lamar Jackson","QB","BAL",326,38.5,18,null],["Drake Maye","QB","NE",320.8,54,18,null],["Jalen Hurts","QB","PHI",310.5,68.4,18,null],["Jayden Daniels","QB","WAS",308.7,64.1,18,null],["Joe Burrow","QB","CIN",306.1,51.5,18,null],["Dak Prescott","QB","DAL",303.9,97.8,18,null],["Trevor Lawrence","QB","JAX",303.4,93.8,18,null],["Brock Purdy","QB","SF",303.2,105.8,18,null],["Jahmyr Gibbs","RB","DET",299.9,2.3,18,"Questionable"],["Caleb Williams","QB","CHI",299.3,86.5,18,null],["Jaxson Dart","QB","NYG",296.5,88.8,18,null],["Bo Nix","QB","DEN",295.7,114.1,18,null],["Justin Herbert","QB","LAC",295.5,85.7,18,null],["Bijan Robinson","RB","ATL",292.9,1.9,18,null],["Patrick Mahomes","QB","KC",286.7,101,18,"Questionable"],["Jared Goff","QB","DET",283.5,125.8,18,null],["Matthew Stafford","QB","LAR",280.2,116.7,18,null],["Jordan Love","QB","GB",278.5,133.3,18,null],["Baker Mayfield","QB","TB",274.9,142.2,18,null],["Tyler Shough","QB","NO",270.9,139.1,18,null],["Malik Willis","QB","MIA",270.1,139.7,18,null],["Kyler Murray","QB","MIN",265.2,153.2,18,null],["Sam Darnold","QB","SEA",262.7,157.6,18,null],["Puka Nacua","WR","LAR",259,4.8,18,null],["Ja'Marr Chase","WR","CIN",256.6,3.7,18,null],["Christian McCaffrey","RB","SF",256,5.7,18,"Questionable"],["Jonathan Taylor","RB","IND",254.3,6.4,18,null],["James Cook","RB","BUF",245.3,8.6,18,null],["Derrick Henry","RB","BAL",238.4,22,18,null],["C.J. Stroud","QB","HOU",238.2,165.6,18,null],["Bryce Young","QB","CAR",235.6,172.2,18,null],["Jaxon Smith-Njigba","WR","SEA",235.1,7.3,18,null],["Ashton Jeanty","RB","LV",234.5,11.9,18,null],["Saquon Barkley","RB","PHI",228.2,13.5,18,null],["Cam Ward","QB","TEN",227.8,167,18,null],["Amon-Ra St. Brown","WR","DET",227.5,8.2,18,null],["Chase Brown","RB","CIN",226.7,16.4,18,null],["Kenneth Walker","RB","KC",225.5,20.6,18,null],["Daniel Jones","QB","IND",223.5,170.1,18,null],["CeeDee Lamb","WR","DAL",222.5,10.3,18,null],["Geno Smith","QB","NYJ",222.5,null,18,null],["Omarion Hampton","RB","LAC",218.9,14.7,18,null],["De'Von Achane","RB","MIA",217.9,13.6,18,null],["Fernando Mendoza","QB","LV",212.2,170.2,18,null],["Jeremiyah Love","RB","ARI",212,22.5,18,null],["Nico Collins","WR","HOU",210.5,18.5,18,null],["A.J. Brown","WR","NE",207.7,18.2,18,null],["George Pickens","WR","DAL",205.7,27.1,18,null],["Justin Jefferson","WR","MIN",205.4,11.4,18,null],["Drake London","WR","ATL",205.2,15.5,18,null],["Brock Bowers","TE","LV",202.5,18,18,null],["Breece Hall","RB","NYJ",195.6,33,18,null],["Kyren Williams","RB","LAR",192,26.6,18,null],["Chris Olave","WR","NO",191.8,31.8,18,null],["Travis Etienne","RB","NO",189.7,46.5,18,null],["DeVonta Smith","WR","PHI",189.2,39,18,"Questionable"],["Javonte Williams","RB","DAL",188.8,35.7,18,null],["Zay Flowers","WR","BAL",187.7,43.5,18,"Questionable"],["Ladd McConkey","WR","LAC",187.7,41,18,null],["Cam Skattebo","RB","NYG",187.5,39.2,18,null],["D'Andre Swift","RB","CHI",187.2,58.6,18,null],["Mike Evans","WR","SF",187.2,57,18,"Questionable"],["Trey McBride","TE","ARI",186.9,17.1,18,null],["Tee Higgins","WR","CIN",186.9,37.6,18,null],["Malik Nabers","WR","NYG",186.3,30,18,"Questionable"],["Josh Jacobs","RB","GB",186.1,25.2,18,"Questionable"],["David Montgomery","RB","HOU",185.6,53.5,18,null],["Emeka Egbuka","WR","TB",185.5,43,18,null],["Rashee Rice","WR","KC",185.3,23,18,null],["Tetairoa McMillan","WR","CAR",184.5,37.2,18,null],["Garrett Wilson","WR","NYJ",183.4,37.9,18,null],["Jaylen Waddle","WR","DEN",182.5,45.5,18,"Questionable"],["Quinshon Judkins","RB","CLE",180,49.6,18,null],["Bucky Irving","RB","TB",179.3,40.5,18,null],["Aaron Rodgers","QB","PIT",177,null,18,null],["Terry McLaurin","WR","WAS",176.8,45,18,null],["Parker Washington","WR","JAX",176.4,64.1,18,null],["Jameson Williams","WR","DET",176.2,52.2,18,null],["Christian Watson","WR","GB",176.1,63.3,18,null],["Rome Odunze","WR","CHI",173.9,62.6,18,null],["Colston Loveland","TE","CHI",173.4,39.9,18,null],["Luther Burden","WR","CHI",173,44.9,18,"Questionable"],["Brian Thomas","WR","JAX",164.4,65.6,18,null],["Jayden Reed","WR","GB",162.6,110.5,18,null],["TreVeyon Henderson","RB","NE",162,44.4,18,null],["Davante Adams","WR","LAR",161,55,18,null],["Jadarian Price","RB","SEA",160.5,58,18,"Questionable"],["Jacoby Brissett","QB","ARI",160,202.4,18,null],["Tyler Warren","TE","IND",159.6,51.2,18,null],["Bhayshul Tuten","RB","JAX",158.8,54.1,18,null],["Sam LaPorta","TE","DET",158.5,78.4,18,null],["Marvin Harrison","WR","ARI",155.2,76.9,18,null],["Carnell Tate","WR","TEN",154.8,62.5,18,null],["Jaylen Warren","RB","PIT",152.6,66.6,18,null],["DK Metcalf","WR","PIT",152.3,78.1,18,null],["Rhamondre Stevenson","RB","NE",151.8,73.7,18,null],["Alec Pierce","WR","IND",150.9,92.2,18,"PUP"],["Chuba Hubbard","RB","CAR",148.4,73,18,null],["DJ Moore","WR","BUF",147.5,53.9,18,null],["J.K. Dobbins","RB","DEN",147.2,77.2,18,"Questionable"],["Tony Pollard","RB","TEN",146.1,82.1,18,null],["Jordyn Tyson","WR","NO",145.6,65.5,18,null],["Courtland Sutton","WR","DEN",144.8,83.1,18,null],["Jordan Mason","RB","MIN",143.7,111.2,18,null],["Josh Downs","WR","IND",143.4,102.2,18,"Questionable"],["Harold Fannin","TE","CLE",143.4,66.7,18,null],["Kyle Monangai","RB","CHI",143.1,78.8,18,null],["Rico Dowdle","RB","PIT",142.1,83.2,18,null],["Jordan Addison","WR","MIN",141.7,98.4,18,"Questionable"],["Matthew Golden","WR","GB",141.1,132.2,18,null],["Tucker Kraft","TE","GB",140.9,68,18,"Questionable"],["Chris Godwin","WR","TB",139.6,93,18,null],["Kyle Pitts","TE","ATL",138.6,76.2,18,null],["Makai Lemon","WR","PHI",138.5,92.2,18,"Questionable"],["George Kittle","TE","SF",138.3,99.2,18,"PUP"],["Tua Tagovailoa","QB","ATL",137.9,237.7,18,"Questionable"],["Jakobi Meyers","WR","JAX",137.3,95.9,18,null],["Jayden Higgins","WR","HOU",136.9,129.3,18,null],["Michael Wilson","WR","ARI",136.5,82.6,18,null],["Michael Pittman","WR","PIT",136.4,98,18,"Questionable"],["Travis Kelce","TE","KC",136.4,112.6,18,null],["Jalen Coker","WR","CAR",135.9,137.8,18,null],["Quentin Johnston","WR","LAC",134.9,102.5,18,null],["Xavier Worthy","WR","KC",134,119.8,18,"Questionable"],["Romeo Doubs","WR","NE",132.7,112.7,18,null],["Mark Andrews","TE","BAL",132.5,115,18,null],["Khalil Shakir","WR","BUF",132,130.4,18,null],["Dalton Kincaid","TE","BUF",130.6,97.5,18,null],["Wan'Dale Robinson","WR","TEN",130.1,102,18,null],["Brenton Strange","TE","JAX",129.5,128.3,18,null],["Kenny Gainwell","RB","TB",128.8,109.8,18,null],["Blake Corum","RB","LAR",127.8,90.8,18,null],["Deebo Samuel","WR","SF",127.7,134.1,18,null],["KC Concepcion","WR","CLE",127.4,116,18,null],["Isaiah Likely","TE","NYG",126.3,120.5,18,null],["RJ Harvey","RB","DEN",125.6,86,18,null],["Stefon Diggs","WR","WAS",125.3,134.4,18,null],["Chris Rodriguez","RB","JAX",125,140.6,18,null],["Jake Ferguson","TE","DAL",124.8,105.3,18,null],["Hunter Henry","TE","NE",124.5,119.2,18,null],["T.J. Hockenson","TE","MIN",122,159,18,null],["Aaron Jones","RB","MIN",120.1,107.4,18,null],["Jacory Croskey-Merritt","RB","WAS",118.4,108,18,null],["Rashid Shaheed","WR","SEA",115.6,150,18,null],["Oronde Gadsden","TE","LAC",113.8,102.2,18,null],["Chig Okonkwo","TE","WAS",113.6,152.5,18,null],["AJ Barner","TE","SEA",113.4,132.6,18,null],["Rachaad White","RB","WAS",111.1,119,18,null],["Juwan Johnson","TE","NO",109.6,143.1,18,null],["Dallas Goedert","TE","PHI",109.5,116.7,18,null],["Jonathon Brooks","RB","CAR",108.5,91,18,null],["Michael Penix","QB","ATL",108.4,229.5,18,"Questionable"],["Jalen Nailor","WR","LV",107.6,214.4,18,null],["Dalton Schultz","TE","HOU",106,149.2,18,null],["De'Zhaun Stribling","WR","SF",105.4,150,18,null],["Jalen McMillan","WR","TB",105.4,161.9,18,"Questionable"],["Kenyon Sadiq","TE","NYJ",105.1,131.9,18,"Questionable"],["Omar Cooper","WR","NYJ",104.6,146,18,null],["Pat Freiermuth","TE","PIT",102.9,null,18,null],["Deshaun Watson","QB","CLE",102.1,null,18,null],["Gunnar Helm","TE","TEN",101.8,161.4,18,null],["Tyrone Tracy","RB","NYG",100.8,131.4,18,null],["Cade Otton","TE","TB",100,157.2,18,null],["Denzel Boston","WR","CLE",99.9,144.4,18,null],["Jerry Jeudy","WR","CLE",98.1,168.2,18,null],["Ryan Flournoy","WR","DAL",97.7,216.7,18,null],["Shedeur Sanders","QB","CLE",97.1,226.8,18,null],["Tyjae Spears","RB","TEN",97.1,145.6,18,"Questionable"],["Tre' Harris","WR","LAC",93.4,188.5,18,null],["Tre Tucker","WR","LV",91.8,199.1,18,null],["Isaac TeSlaa","WR","DET",88.9,193.5,18,null],["Keaton Mitchell","RB","LAC",87.9,164.9,18,null],["Greg Dulcich","TE","MIA",87.4,null,18,null],["Jauan Jennings","WR","MIN",86.2,148.1,18,null],["Mike Gesicki","TE","CIN",83.9,null,18,null],["Travis Hunter","WR","JAX",83.1,145.2,18,null],["Malik Washington","WR","MIA",82.2,null,18,null],["Zachariah Branch","WR","ATL",82.1,198.3,18,null],["Germie Bernard","WR","PIT",80.9,210.4,18,null],["Adonai Mitchell","WR","NYJ",80.8,172.9,18,null],["Ted Hurst","WR","TB",79.9,213.3,18,null],["Kayshon Boutte","WR","NE",79.1,173.3,18,null],["Pat Bryant","WR","DEN",78.9,206,18,null],["Tyreek Hill","WR","FA",77.2,156.6,18,"Questionable"],["Dylan Sampson","RB","CLE",77.2,151.5,18,null],["Tory Horton","WR","SEA",76.5,217.5,18,null],["Skyler Bell","WR","BUF",76.2,null,18,null],["Keenan Allen","WR","FA",76,222.7,18,null],["Andrei Iosivas","WR","CIN",75.3,null,18,null],["Chris Bell","WR","MIA",74.7,220.7,18,"PUP"],["Devaughn Vele","WR","NO",74.5,227.3,18,null],["Woody Marks","RB","HOU",74.3,138.6,18,null],["Ja'Kobi Lane","WR","BAL",74.1,151.2,18,null],["Elijah Sarratt","WR","BAL",73.1,218.7,18,null],["Darius Slayton","WR","NYG",72.6,null,18,null],["Jack Bech","WR","LV",71.7,226.8,18,null],["Terrance Ferguson","TE","LAR",71.5,152.6,18,null],["Darnell Washington","TE","PIT",71.4,null,18,null],["Troy Franklin","WR","DEN",70.6,202,18,null],["Cooper Kupp","WR","SEA",70.4,224.8,18,null],["Chimere Dike","WR","TEN",70.4,215,18,null],["Rashod Bateman","WR","BAL",70.1,221.4,18,null],["Darren Waller","TE","FA",69.6,null,18,"Questionable"],["Malachi Fields","WR","NYG",67.6,230.2,18,null],["Jaylin Noel","WR","HOU",67.4,204.7,18,null],["Eli Stowers","TE","PHI",65.9,176.4,18,null],["Tyler Allgeier","RB","ARI",65.4,120.9,18,null],["David Njoku","TE","LAC",64.2,172,18,null],["Michael Mayer","TE","LV",63.8,null,18,null],["Colby Parkinson","TE","LAR",63.8,196,18,null],["Calvin Ridley","WR","TEN",63.8,214,18,null],["Brian Robinson","RB","ATL",63.4,136.9,18,null],["Cole Kmet","TE","CHI",62.7,null,18,null],["Dawson Knox","TE","BUF",62.4,null,18,null],["Zach Charbonnet","RB","SEA",61.7,123.3,18,"PUP"],["Theo Johnson","TE","NYG",61.5,154.3,18,null],["Tank Bigsby","RB","PHI",61.2,171.1,18,null],["Antonio Williams","WR","WAS",61.2,163.9,18,null],["KaVontae Turpin","WR","DAL",61,null,18,null],["Olamide Zaccheaus","WR","ATL",60.8,null,18,null],["Mason Taylor","TE","NYJ",60.8,218.2,18,null],["Ray Davis","RB","BUF",60.6,192.6,18,null],["Emmett Johnson","RB","KC",59.2,153.3,18,null],["Jonah Coleman","RB","DEN",58.9,130.2,18,null],["Isaiah Bond","WR","CLE",58.8,null,18,null],["Nicholas Singleton","RB","TEN",57.7,170.9,18,null],["Elijah Arroyo","TE","SEA",57.7,null,18,null],["Mike Washington","RB","LV",57.5,163.3,18,null],["Tank Dell","WR","HOU",57.4,199.7,18,"Questionable"],["Dontayvion Wicks","WR","PHI",57.4,null,18,null],["Kendrick Bourne","WR","ARI",57.3,null,18,null],["Marvin Mims","WR","DEN",56.4,209.1,18,"Questionable"],["Jake Tonges","TE","SF",55.8,213.2,18,null],["Justice Hill","RB","BAL",55.7,null,18,null],["Evan Engram","TE","DEN",55.2,null,18,null],["Theo Wease","WR","MIA",55.1,null,18,null],["Marquise Brown","WR","PHI",55,null,18,null],["Carson Beck","QB","ARI",54.9,null,18,null],["Jordan James","RB","SF",54.2,null,18,"Questionable"],["Xavier Legette","WR","CAR",54,null,18,null],["Isaiah Davis","RB","NYJ",54,null,18,"Questionable"],["Alvin Kamara","RB","NO",53,156.8,18,null],["Kimani Vidal","RB","LAC",53,187.5,18,null],["Tyquan Thornton","WR","KC",52.6,null,18,null],["Jahan Dotson","WR","ATL",52.4,null,18,null],["James Conner","RB","ARI",51.7,152.2,18,"Questionable"],["Samaje Perine","RB","CIN",51.6,null,18,null],["Emanuel Wilson","RB","SEA",51,200.5,18,null],["Mack Hollins","WR","NE",49.4,null,18,null],["DeMario Douglas","WR","NE",49.3,null,18,null],["Chris Brooks","RB","GB",49.3,null,18,null],["Darnell Mooney","WR","NYG",49.1,210.3,18,null],["Will Kacmarek","TE","MIA",49.1,null,18,null],["Josh Cameron","WR","JAX",49.1,null,18,null],["Isiah Pacheco","RB","DET",48.6,175.3,18,"Questionable"],["Sean Tucker","RB","TB",48.5,190.9,18,null],["MarShawn Lloyd","RB","GB",48.3,null,18,null],["Ty Johnson","RB","BUF",47.3,null,18,"Questionable"],["Zavion Thomas","WR","CHI",47.2,null,18,"Questionable"],["LeQuint Allen","RB","JAX",47.2,null,18,null],["Braelon Allen","RB","NYJ",47.2,158.3,18,null],["Noah Gray","TE","KC",47.1,null,18,null],["Elic Ayomanor","WR","TEN",46.7,244.1,18,null],["Justin Joly","TE","DEN",46.5,null,18,null],["Joe Royer","TE","CLE",46.3,null,18,null],["Max Klare","TE","LAR",45.1,234.3,18,null],["Jack Endries","TE","CIN",42.8,null,18,null],["Kaytron Allen","RB","WAS",41.9,180.8,18,null],["Brandon Aiyuk","WR","SF",41.6,194,18,"DNR"],["Jaydon Blue","RB","DAL",41.4,217.2,18,null],["Jaylen Wright","RB","MIA",41.1,199.6,18,null],["Kaelon Black","RB","SF",39.3,null,18,"Questionable"],["Kirk Cousins","QB","LV",39.2,null,18,null],["John Metchie","WR","CAR",38.8,null,18,null],["Christian Kirk","WR","SF",36.9,229.4,18,"Questionable"],["Calvin Austin","WR","NYG",35.4,null,18,null],["John Michael Gyllenborg","TE","KC",34.9,null,18,"IR"],["Justin Fields","QB","KC",34.7,null,18,null],["Konata Mumpfield","WR","LAR",33.7,null,18,null],["Elijah Higgins","TE","ARI",32.9,null,18,null],["Seth McGowan","RB","IND",32.8,null,18,null],["Jalen Royals","WR","KC",32.7,null,18,null],["Rasheen Ali","RB","BAL",32.7,null,18,null],["Emari Demercado","RB","KC",32.3,null,18,null],["Luke Musgrave","TE","GB",32.1,null,18,"PUP"],["Brenen Thompson","WR","LAC",32,null,18,null],["CJ Daniels","WR","LAR",31.8,null,18,null],["Keon Coleman","WR","BUF",31.8,223.8,18,null],["Daniel Bellinger","TE","TEN",31.6,null,18,null],["Tez Johnson","WR","TB",31.4,null,18,"Questionable"],["Bryce Lance","WR","NO",31.2,null,18,null],["Demarcus Robinson","WR","SF",31.1,null,18,null],["Oscar Delp","TE","NO",30.9,null,18,null],["Malik Davis","RB","DAL",30.7,null,18,null],["Jaylin Lane","WR","WAS",30.7,null,18,null],["Charlie Kolar","TE","LAC",30.4,null,18,null],["Taylen Green","QB","CLE",30.3,null,18,null],["Cyrus Allen","WR","KC",30.2,null,18,null],["Kaleb Johnson","RB","PIT",29.5,200.4,18,null],["Ja'Tavion Sanders","TE","CAR",29.3,null,18,null],["Noah Fant","TE","NO",29.1,null,18,null],["Demond Claiborne","RB","MIN",29,201.7,18,null],["KeAndre Lambert-Smith","WR","LAC",29,null,18,null],["Treylon Burks","WR","WAS",28.8,null,18,null],["Will Shipley","RB","PHI",28.8,null,18,null],["Joe Flacco","QB","CIN",28.7,null,18,null],["Zach Ertz","TE","FA",28.7,null,18,null],["Austin Ekeler","RB","FA",28.6,null,18,null],["Trevor Etienne","RB","CAR",28.6,null,18,null],["Jonnu Smith","TE","FA",28.4,null,18,null],["Devin Neal","RB","NO",28.4,268.2,18,"Questionable"],["Tutu Atwell","WR","MIA",28.2,null,18,null],["J'Mari Taylor","RB","JAX",28.2,null,18,null],["Gardner Minshew","QB","ARI",28,null,18,null],["Jalen Tolbert","WR","MIA",27.7,null,18,null],["Derek Carr","QB","FA",27.2,null,18,"NA"],["Savion Williams","WR","GB",27,null,18,null],["DJ Giddens","RB","IND",27,null,18,"Questionable"],["Michael Trigg","TE","DAL",26.8,235.3,18,null],["Mac Jones","QB","SF",26.7,null,18,null],["Joshua Palmer","WR","BUF",26.6,null,18,null],["Sam Roush","TE","CHI",26.5,null,18,null],["Caleb Douglas","WR","MIA",26.5,null,18,null],["Xavier Hutchinson","WR","HOU",26.5,null,18,null],["Kevin Coleman","WR","MIA",26.4,null,18,"Questionable"],["Austin Hooper","TE","ATL",26.2,null,18,null],["Kyle Williams","WR","NE",26.2,211.9,18,null],["Cade Stover","TE","HOU",26.2,null,18,null],["Adam Randall","RB","BAL",26.1,null,18,null],["Barion Brown","WR","NO",26,null,18,null],["Eli Raridon","TE","NE",26,null,18,null],["Tyler Higbee","TE","LAR",25.9,null,18,null],["Tanner Koziol","TE","JAX",25.8,null,18,null],["Trey Benson","RB","ARI",25.7,179,18,null],["JuJu Smith-Schuster","WR","NYG",25.6,null,18,null],["Colbie Young","WR","CIN",25.5,null,18,null],["Kevin Austin","WR","NO",25.4,null,18,null],["Nick Chubb","RB","FA",25.4,null,18,null],["Jackson Hawes","TE","BUF",25.4,null,18,null],["Mitchell Evans","TE","CAR",25.4,null,18,null],["John Bates","TE","WAS",25.3,null,18,"Questionable"],["Tommy Tremble","TE","CAR",25.3,null,18,null],["Matt Hibner","TE","BAL",25.3,null,18,null],["Isaiah Williams","WR","NYJ",25.3,null,18,null],["Efton Chism","WR","NE",25.2,null,18,null],["Jimmy Horn","WR","CAR",25.2,null,18,null],["Drew Sample","TE","CIN",25.1,null,18,null],["Miles Kitselman","TE","DET",25.1,null,18,"IR"],["Jaren Kanak","TE","TEN",25.1,null,18,null],["Lance Mason","TE","PIT",25.1,null,18,null],["Josh Oliver","TE","MIN",24.9,null,18,null],["Luke Schoonmaker","TE","DAL",24.9,null,18,null],["Aaron Anderson","WR","CLE",24.7,null,18,"IR"],["Eric McAlister","WR","FA",24.6,null,18,"Questionable"],["Jawhar Jordan","RB","HOU",24.5,null,18,"Questionable"],["Dont'e Thornton","WR","LV",24.4,null,18,"Questionable"],["Tai Felton","WR","MIN",24.2,null,18,null],["Tyrell Shavers","WR","BUF",24.2,null,18,"PUP"],["Cade Klubnik","QB","NYJ",24,null,18,null],["Eric Rivers","WR","TB",23.9,null,18,null],["Najee Harris","RB","FA",23.8,245,18,"Questionable"],["Brandin Cooks","WR","FA",23.8,null,18,null],["Marlin Klein","TE","HOU",23.5,null,18,null],["Brevyn Spann-Ford","TE","DAL",23.4,null,18,null],["Jerome Ford","RB","WAS",23.3,null,18,null],["Desmond Reid","RB","FA",23.3,null,18,"Questionable"],["Kalif Raymond","WR","CHI",23.2,null,18,null],["George Holani","RB","SEA",23.2,null,18,null],["Odell Beckham","WR","NYG",23,null,18,null],["Marquez Valdes-Scantling","WR","DAL",22.9,null,18,"Questionable"],["Tahj Brooks","RB","CIN",22.9,null,18,null],["Tyler Lockett","WR","FA",22.8,null,18,null],["Kareem Hunt","RB","FA",22.7,null,18,null],["Deion Burks","WR","IND",22.6,null,18,null],["Will Howard","QB","PIT",22.5,null,18,null],["David Sills","WR","TB",22.4,null,18,null],["Adam Trautman","TE","DEN",22.3,null,18,null],["Josh Cuevas","TE","BAL",22.3,null,18,null],["Roman Wilson","WR","PIT",22.3,null,18,null],["Nick Westbrook-Ikhine","WR","IND",22.2,null,18,null],["Drew Allar","QB","PIT",22,null,18,null],["Jermaine Burton","WR","FA",22,null,18,null],["Ben Sinnott","TE","WAS",22,null,18,null],["Nate Boerkircher","TE","JAX",21.9,null,18,null],["Brock Wright","TE","DET",21.8,null,18,null],["Ollie Gordon","RB","MIA",21.7,null,18,null],["Will Dissly","TE","FA",21.5,null,18,"Questionable"],["Jahdae Walker","WR","CHI",21.4,null,18,null],["Anthony Richardson","QB","IND",21.3,null,18,null],["Audric Estime","RB","NO",21.1,218.6,18,null],["Greg Dortch","WR","DET",20.7,null,18,null],["Grant Calcaterra","TE","PHI",20.6,null,18,null],["Xavier Smith","WR","LAR",20.6,null,18,null],["Dameon Pierce","RB","PHI",20.3,null,18,"Questionable"],["Isaac Guerendo","RB","SF",20.2,null,18,"PUP"],["Lil'Jordan Humphrey","WR","DEN",20,null,18,null],["J.J. McCarthy","QB","MIN",19.6,225.7,18,null],["Jordan Whittington","WR","LAR",19.3,null,18,null],["Jam Miller","RB","NE",18.9,null,18,null],["Noah Brown","WR","FA",18.3,null,18,"Questionable"],["Brashard Smith","RB","KC",17.9,209.4,18,null],["Trey Lance","QB","LAC",14.6,null,18,null],["Jalen Milroe","QB","SEA",13.9,null,18,null],["Ty Simpson","QB","LAR",13.6,242.1,18,null],["Marcus Mariota","QB","WAS",13.1,null,18,null],["Tyrod Taylor","QB","GB",12.9,null,18,null],["Jameis Winston","QB","NYG",12.9,null,18,null],["Will Levis","QB","TEN",12.7,null,18,null],["Connor Heyward","TE","LV",12.7,null,18,null],["Tyler Huntley","QB","BAL",12.7,null,18,null],["Spencer Rattler","QB","NO",12.7,null,18,null],["Diego Pavia","QB","FA",12.5,null,18,null],["Tyson Bagent","QB","CHI",12.5,null,18,null],["Carson Wentz","QB","MIN",12.4,null,18,null],["Riley Leonard","QB","IND",12.4,null,18,null],["Tanner McKee","QB","PHI",12.4,null,18,null],["Joshua Dobbs","QB","DET",12.4,null,18,null],["Quinn Ewers","QB","MIA",12.4,null,18,null],["Joe Milton","QB","DAL",12.4,null,18,null],["Clayton Tune","QB","FA",12.4,null,18,null],["Tommy DeVito","QB","NE",12.4,null,18,null],["Jimmy Garoppolo","QB","FA",12.3,null,18,null],["Jarrett Stidham","QB","DEN",12.2,null,18,null],["Davis Mills","QB","HOU",12,null,18,null],["Nick Mullens","QB","JAX",12,null,18,null],["Kyle Allen","QB","BUF",12,null,18,null],["Mitchell Trubisky","QB","TEN",11.9,null,18,null],["Dillon Gabriel","QB","CLE",11.9,null,18,null],["Andy Dalton","QB","PHI",11.8,null,18,null],["Mason Rudolph","QB","PIT",11.7,null,18,null],["Teddy Bridgewater","QB","FA",11.6,null,18,"NA"],["Mo Alie-Cox","TE","IND",11.4,null,18,null],["Tip Reiman","TE","ARI",11.4,null,18,"PUP"],["Josh Johnson","QB","CIN",11.3,null,18,null],["Tim Patrick","WR","NYJ",10.7,null,18,null],["Raheem Mostert","RB","FA",10,null,18,"Questionable"],["Devin Singletary","RB","NYG",9.8,null,18,null],["Jaydn Ott","RB","KC",9.7,null,18,null],["Devontez Walker","WR","BAL",9.7,null,18,null],["Zavier Scott","RB","MIN",9.1,null,18,null],["Ty Chandler","RB","NO",9,null,18,null],["Jamal Haynes","RB","CIN",8.6,null,18,null],["Jarquez Hunter","RB","LAR",8.6,221.5,18,null],["Elijah Mitchell","RB","PHI",8.3,null,18,"IR"],["Jeremy McNichols","RB","WAS",7.9,null,18,null],["Bo Melton","WR","GB",7.8,null,18,null],["Luke Farrell","TE","SF",7.6,null,18,null],["Taysom Hill","TE","FA",7.5,null,18,null],["Durham Smythe","TE","BAL",7.4,null,18,null],["Dean Connors","RB","LAR",7.4,null,18,null],["Foster Moreau","TE","HOU",7.3,null,18,null],["Luke McCaffrey","WR","WAS",7.3,null,18,null],["Isaiah Hodgins","WR","NYG",7.2,null,18,null],["Riley Nowakowski","TE","PIT",7.1,null,18,null],["Jeremy Ruckert","TE","NYJ",6.8,null,18,null],["Michael Carter","RB","TEN",6.6,null,18,null],["Pierre Strong","RB","GB",6.5,null,18,null],["Cody White","WR","SEA",6.5,null,18,null],["Damien Martinez","RB","GB",6.5,null,18,null],["Jaleel McLaughlin","RB","DEN",6.5,null,18,null],["Tyler Badie","RB","DEN",6.4,null,18,null],["Lucas Krull","TE","DEN",6.1,null,18,null],["Payne Durham","TE","TB",6.1,null,18,null],["Quintin Morris","TE","JAX",6,null,18,null],["Charlie Woerner","TE","ATL",6,null,18,null],["Seydou Traore","TE","MIA",6,null,18,null],["Dante Pettis","WR","BUF",5.8,null,18,null],["Malachi Corley","WR","CLE",5.8,null,18,null],["Phil Mafah","RB","DAL",5.7,null,18,null],["Ronnie Rivers","RB","LAR",5.6,null,18,null],["Arian Smith","WR","NYJ",5.6,null,18,null],["Xavier Weaver","WR","ARI",5.6,null,18,"Questionable"],["Tucker Fisk","TE","FA",5.5,null,18,null],["Jack Stoll","TE","CLE",5.5,null,18,null],["Dare Ogunbowale","RB","LV",5.5,null,18,null],["Dallin Holker","TE","FA",5.5,null,18,null],["Van Jefferson","WR","WAS",5.3,null,18,null],["Jack Velling","TE","ATL",5.3,null,18,null],["Devin Culp","TE","TB",5.3,null,18,null],["Darius Cooper","WR","PHI",5.2,null,18,null],["Chase Roberts","WR","LV",5.1,null,18,null],["Trebor Pena","WR","JAX",5.1,null,18,null],["Dane Key","WR","DEN",5.1,null,18,null],["Noah Thomas","WR","CIN",5.1,null,18,null],["Reggie Virgil","WR","ARI",5.1,null,18,null],["Cedric Tillman","WR","CLE",5.1,null,18,null],["Tyler Johnson","WR","DAL",5,null,18,null],["Josh Reynolds","WR","FA",5,null,18,"Questionable"],["Jalen Brooks","WR","ARI",5,null,18,null],["Allen Lazard","WR","FA",4.9,null,18,null],["Josh Whyle","TE","GB",4.7,null,18,null],["Kendre Miller","RB","NO",4.6,207.2,18,"Questionable"],["Julius Chestnut","RB","TEN",4.6,null,18,null],["Kalel Mullings","RB","TEN",4.6,null,18,"Questionable"],["Davis Allen","TE","LAR",4.4,null,18,"Questionable"],["Tanner Hudson","TE","CIN",4.3,null,18,null],["Curtis Samuel","WR","FA",4.3,null,18,null],["Stone Smartt","TE","PHI",4.2,null,18,null],["Eric Saubert","TE","SEA",4.2,null,18,null],["Nate Adkins","TE","DEN",4.2,null,18,null],["Kenny McIntosh","RB","FA",4.2,null,18,null],["Zamir White","RB","FA",4.1,null,18,null],["Brevin Jordan","TE","HOU",4.1,null,18,"Questionable"],["Cam Akers","RB","FA",4.1,null,18,null],["Dylan Laube","RB","LV",4.1,null,18,null],["Julian Hill","TE","NE",4.1,null,18,"IR"],["Drew Ogletree","TE","IND",3.9,null,18,null],["Dee Eskridge","WR","FA",3.9,null,18,null],["Dyami Brown","WR","WAS",3.9,null,18,null],["Tyler Goodson","RB","ATL",3.8,null,18,null],["Ameer Abdullah","RB","JAX",3.8,null,18,null],["Xavier Restrepo","WR","TEN",3.8,null,18,null],["Kameron Johnson","WR","TB",3.8,null,18,null],["Raheim Sanders","RB","CLE",3.7,null,18,null],["Dareke Young","WR","LV",3.6,null,18,null],["Craig Reynolds","RB","FA",3.4,null,18,"Questionable"],["Blake Whiteheart","TE","CLE",3.4,null,18,null],["David Moore","WR","CAR",3.3,null,18,null],["Jacardia Wright","RB","SEA",3.3,null,18,null],["Tylan Wallace","WR","CLE",3.2,null,18,null],["Kaden Wetjen","WR","PIT",3.2,null,18,null],["Ricky White","WR","SEA",3.2,null,18,null],["Jake Bobo","WR","SEA",3.2,null,18,null],["Chris Moore","WR","BAL",3.1,null,18,null],["Kylen Granson","TE","TEN",3,null,18,null],["Harrison Bryant","TE","FA",3,null,18,"Questionable"],["Ian Thomas","TE","LV",3,null,18,null],["Ben Yurosek","TE","MIN",3,null,18,null],["Sione Vaki","RB","DET",3,null,18,"Questionable"],["Cameron Latu","TE","PHI",3,null,18,null],["Antonio Gibson","RB","FA",2.9,null,18,"Questionable"],["Trent Sherfield","WR","BUF",2.9,null,18,null],["Max Bredeson","TE","MIN",2.8,null,18,null],["Anthony Gould","WR","IND",2.7,null,18,null],["Skyy Moore","WR","GB",2.5,null,18,null],["Ashton Dulin","WR","IND",2.5,null,18,null],["Donovan Edwards","RB","MIA",2.1,null,18,null],["DeAndre Hopkins","WR","FA",2,null,18,null],["Jordan Watkins","WR","SF",1.9,null,18,null],["Ko Kieft","TE","TB",1.8,null,18,null],["Shane Zylstra","TE","BUF",1.8,null,18,null],["Chris Manhertz","TE","NYG",1.8,null,18,null],["Feleipe Franks","TE","CAR",1.4,null,18,null],["Robert Tonyan","TE","PIT",1.4,null,18,null],["Gage Larvadain","WR","CLE",1.4,null,18,null],["DeAndre Carter","WR","FA",1.3,null,18,null],["Tyler Conklin","TE","DET",1.2,null,18,null],["Jacob Cowing","WR","SF",1.2,null,18,"Questionable"],["Clyde Edwards-Helaire","RB","FA",0.8,null,18,null],["Ben Skowronek","WR","PIT",0.6,null,18,null],["James Proche","WR","FA",0.6,null,18,null],["Sterling Shepard","WR","FA",0.6,null,18,null],["Nikko Remigio","WR","KC",0.6,null,18,null],["LaJohntay Wester","WR","BAL",0.5,null,18,null]]}/*SLEEPER_DATA_END*/;
+
+var S = {
+  cfg: { teams:18, budget:200, min:1, QB:1, RB:2, WR:2, TE:0, FLEX:2, BEN:1, spend:0.92, reserve:30 },
+  players: [],
+  log: [],
+  targets: {},        // name -> ceiling ($ or null). Keyed by name so it survives a data reload.
+  filterPos: "ALL",
+  search: "",
+  hideGone: true,
+  needOnly: false,
+  finderNeed: true,
+  sortKey: "live",
+  sortDir: -1,
+  bids: {},
+  src: ""
+};
+
+/* ---------------- persistence ---------------- */
+function save(){
+  try {
+    localStorage.setItem(KEY, JSON.stringify({
+      cfg:S.cfg, log:S.log, targets:S.targets, src:S.src,
+      players:S.players.map(function(p){
+        return [p.name,p.pos,p.proj,p.drafted?1:0,p.price,p.mine?1:0,p.team,p.adp,p.inj];
+      })
+    }));
+  } catch(e){}
+}
+function load(){
+  try {
+    var raw = localStorage.getItem(KEY); if(!raw) return false;
+    var d = JSON.parse(raw); if(!d) return false;
+    S.cfg = d.cfg || S.cfg;
+    S.targets = d.targets || {};
+    S.src = d.src || "";
+    if (!d.players || !d.players.length) return false;
+    S.players = d.players.map(function(a,i){
+      return { id:i, name:a[0], pos:a[1], proj:a[2], drafted:!!a[3], price:a[4], mine:!!a[5],
+               team:a[6]||"", adp:(a[7]===undefined?null:a[7]), inj:a[8]||null };
+    });
+    S.log = d.log || [];
+    return true;
+  } catch(e){ return false; }
+}
+
+/* ---------------- parsing ---------------- */
+var POSRE = /^(QB|RB|WR|TE|K|PK|DST|DEF|D\/ST)$/i;
+
+function parsePaste(text){
+  var lines = text.split(/\r?\n/), out = [], skipped = 0;
+  for (var i=0;i<lines.length;i++){
+    var line = lines[i].trim();
+    if (!line) continue;
+    var cells = line.indexOf("\t") > -1 ? line.split("\t") : line.split(",");
+    cells = cells.map(function(c){ return c.trim(); }).filter(function(c){ return c !== ""; });
+    if (cells.length < 2) continue;
+
+    // position: a cell that is a bare position code, or one like "RB12"
+    var pos = null, posIdx = -1;
+    for (var j=0;j<cells.length;j++){
+      var c = cells[j].replace(/[0-9]+$/,"").replace(/\s/g,"");
+      if (POSRE.test(c)) { pos = c.toUpperCase(); posIdx = j; break; }
+    }
+    if (!pos) continue;
+    if (pos === "D/ST" || pos === "DEF") pos = "DST";
+    if (pos === "PK") pos = "K";
+    if (pos === "K" || pos === "DST") { skipped++; continue; }
+
+    // points: last cell that parses as a number and isn't the position cell
+    var proj = null;
+    for (var k=cells.length-1;k>=0;k--){
+      if (k === posIdx) continue;
+      var v = parseFloat(cells[k].replace(/[$,]/g,""));
+      if (!isNaN(v) && /[0-9]/.test(cells[k]) && !/^[A-Za-z]/.test(cells[k].trim())) { proj = v; break; }
+    }
+    if (proj === null || proj <= 0) continue;
+
+    // name: first cell with a letter that isn't the position cell, preferring one with a space
+    var name = null;
+    for (var m=0;m<cells.length;m++){
+      if (m === posIdx) continue;
+      if (/[A-Za-z]{2,}/.test(cells[m]) && !/^[0-9.]+$/.test(cells[m])) { name = cells[m]; break; }
+    }
+    if (!name) continue;
+    name = name.replace(/\s+\((?:[A-Z]{2,3})\)\s*$/,"").replace(/\s+[A-Z]{2,3}$/,"").trim();
+    if (/^(player|name)$/i.test(name)) continue;
+
+    out.push({ name:name, pos:pos, proj:proj });
+  }
+  return { players: out, skipped: skipped };
+}
+
+function setPlayers(list){
+  S.players = list.map(function(p,i){
+    return { id:i, name:p.name, pos:p.pos, proj:p.proj, drafted:false, price:null, mine:false,
+             team:p.team||"", adp:(p.adp===undefined?null:p.adp), inj:p.inj||null };
+  });
+  S.log = []; S.bids = {};
+}
+
+// Sleeper's compact rows -> the player shape the board uses.
+function fromSleeper(blob){
+  if (!blob || !blob.players || !blob.players.length) return null;
+  return blob.players.map(function(a){
+    return { name:a[0], pos:a[1], team:a[2], proj:a[3], adp:a[4], gp:a[5], inj:a[6] };
+  });
+}
+
+/* ---------------- valuation ---------------- */
+function slotsPerTeam(){
+  var c = S.cfg;
+  return c.QB + c.RB + c.WR + c.TE + c.FLEX + c.BEN;
+}
+function startersPerTeam(){
+  var c = S.cfg;
+  return c.QB + c.RB + c.WR + c.TE + c.FLEX;
+}
+
+// Fill every league starting slot; the best player at each position who misses out
+// is that position's replacement level.
+function computeReplacement(){
+  var c = S.cfg, byPos = {}, rep = {};
+  POS.forEach(function(p){ byPos[p] = []; });
+  S.players.forEach(function(p){ if (byPos[p.pos]) byPos[p.pos].push(p); });
+  POS.forEach(function(p){ byPos[p].sort(function(a,b){ return b.proj - a.proj; }); });
+
+  var started = { QB:0, RB:0, WR:0, TE:0 };
+  POS.forEach(function(p){ started[p] = Math.min(byPos[p].length, c[p] * c.teams); });
+
+  // flex from whatever is left of the flex-eligible positions
+  var flexNeed = c.FLEX * c.teams, leftovers = [];
+  ["RB","WR","TE"].forEach(function(p){
+    for (var i = started[p]; i < byPos[p].length; i++) leftovers.push(byPos[p][i]);
+  });
+  leftovers.sort(function(a,b){ return b.proj - a.proj; });
+  for (var i = 0; i < Math.min(flexNeed, leftovers.length); i++) started[leftovers[i].pos]++;
+
+  POS.forEach(function(p){
+    var arr = byPos[p], n = started[p];
+    if (!arr.length) { rep[p] = 0; return; }
+    rep[p] = n < arr.length ? arr[n].proj : arr[arr.length-1].proj;
+  });
+  return { rep: rep, started: started, byPos: byPos };
+}
+
+function computeBase(){
+  var c = S.cfg, R = computeReplacement();
+  var sumVOR = 0;
+  S.players.forEach(function(p){
+    p.vor = Math.max(0, p.proj - (R.rep[p.pos] || 0));
+    sumVOR += p.vor;
+  });
+  var spots = c.teams * slotsPerTeam();
+  var money = c.teams * c.budget * c.spend;
+  var disc  = Math.max(1, money - spots * c.min);
+  S.players.forEach(function(p){
+    p.base = sumVOR > 0 ? c.min + disc * p.vor / sumVOR : c.min;
+  });
+  computeAdpValue();
+  return R;
+}
+
+// What the room pays for a player, inferred from where consensus drafts him.
+//
+// The price ladder is format-agnostic: the Nth most expensive roster spot in ANY auction
+// costs the Nth-highest price. So sort our own base values descending to get the ladder,
+// sort players by ADP ascending to get consensus order, and read the ladder at each
+// player's ADP rank. The gap between that and his own base value is the disagreement
+// between consensus and this league's actual structure — which is where the edge is.
+function computeAdpValue(){
+  var ranked = S.players.filter(function(p){ return typeof p.adp === "number" && p.adp > 0; })
+                        .sort(function(a,b){ return a.adp - b.adp; });
+  S.players.forEach(function(p){ p.adpValue = null; p.gap = null; p.adpSort = p.adp == null ? 9999 : p.adp; });
+  if (!ranked.length) return;
+  var ladder = S.players.slice().sort(function(a,b){ return b.base - a.base; }).map(function(p){ return p.base; });
+  ranked.forEach(function(p,i){
+    p.adpValue = i < ladder.length ? ladder[i] : S.cfg.min;
+    p.gap = p.base - p.adpValue;
+  });
+}
+
+function myRoster(){
+  var mine = S.players.filter(function(p){ return p.drafted && p.mine; });
+  mine.sort(function(a,b){ return b.proj - a.proj; });
+  var c = S.cfg;
+  var slots = [], used = {};
+  function take(pos){
+    for (var i=0;i<mine.length;i++){
+      if (!used[mine[i].id] && mine[i].pos === pos) { used[mine[i].id] = true; return mine[i]; }
+    }
+    return null;
+  }
+  function takeFlex(){
+    for (var i=0;i<mine.length;i++){
+      if (!used[mine[i].id] && (mine[i].pos==="RB"||mine[i].pos==="WR"||mine[i].pos==="TE")) { used[mine[i].id]=true; return mine[i]; }
+    }
+    return null;
+  }
+  ["QB","RB","WR","TE"].forEach(function(pos){
+    for (var i=0;i<c[pos];i++) slots.push({ label:pos, p:take(pos), fills:[pos] });
+  });
+  for (var f=0;f<c.FLEX;f++) slots.push({ label:"FLEX", p:takeFlex(), fills:["RB","WR","TE"] });
+  for (var b=0;b<c.BEN;b++){
+    var leftover = null;
+    for (var i=0;i<mine.length;i++){ if(!used[mine[i].id]){ used[mine[i].id]=true; leftover=mine[i]; break; } }
+    slots.push({ label:"BE", p:leftover, fills:["QB","RB","WR","TE"], bench:true });
+  }
+  var spent = 0; mine.forEach(function(p){ spent += (p.price||0); });
+  return { slots:slots, mine:mine, spent:spent };
+}
+
+function needSet(){
+  var r = myRoster(), need = {}, benchOnly = true;
+  r.slots.forEach(function(s){
+    if (s.p) return;
+    if (!s.bench) benchOnly = false;
+    if (!s.bench) s.fills.forEach(function(p){ need[p] = true; });
+  });
+  var openStarters = r.slots.filter(function(s){ return !s.p && !s.bench; }).length;
+  return { need:need, benchOnly:(openStarters === 0), openStarters:openStarters };
+}
+
+function computeMarket(){
+  var c = S.cfg;
+  var drafted = S.players.filter(function(p){ return p.drafted; });
+  var undrafted = S.players.filter(function(p){ return !p.drafted; });
+  var spots = c.teams * slotsPerTeam();
+  var slotsLeft = Math.max(0, spots - drafted.length);
+  var spent = 0; drafted.forEach(function(p){ spent += (p.price||0); });
+  var moneyLeft = Math.max(0, c.teams * c.budget * c.spend - spent);
+
+  undrafted.sort(function(a,b){ return b.base - a.base; });
+  var pool = undrafted.slice(0, slotsLeft);
+  var expected = 0, poolVOR = 0;
+  pool.forEach(function(p){ expected += p.base; poolVOR += p.vor; });
+
+  var infl = 1;
+  var freeMoney = moneyLeft - slotsLeft * c.min;
+  var freeValue = expected - pool.length * c.min;
+  if (freeValue > 0.5 && slotsLeft > 0) infl = freeMoney / freeValue;
+  if (!isFinite(infl) || infl < 0) infl = 0;
+  infl = Math.max(0.25, Math.min(3, infl));
+
+  // positional drift: what the room has actually paid vs base, per position
+  var paid = {}, basePaid = {}, cnt = {}, allPaid = 0, allBase = 0;
+  POS.forEach(function(p){ paid[p]=0; basePaid[p]=0; cnt[p]=0; });
+  drafted.forEach(function(p){
+    if (paid[p.pos] === undefined) return;
+    paid[p.pos] += (p.price||0); basePaid[p.pos] += p.base; cnt[p.pos]++;
+    allPaid += (p.price||0); allBase += p.base;
+  });
+  var globalObs = allBase > 0 ? allPaid / allBase : 1;
+  var factor = {};
+  POS.forEach(function(p){
+    if (cnt[p] >= 4 && basePaid[p] > 4 * c.min && globalObs > 0) {
+      var f = (paid[p] / basePaid[p]) / globalObs;
+      factor[p] = Math.max(0.85, Math.min(1.20, f));
+    } else factor[p] = 1;
+  });
+  // normalize so redistribution doesn't create or destroy money
+  var w = 0, wf = 0;
+  pool.forEach(function(p){
+    var d = p.base - c.min;
+    w += d; wf += d * (factor[p.pos] || 1);
+  });
+  var scale = wf > 0.5 ? w / wf : 1;
+  POS.forEach(function(p){ factor[p] = (factor[p] || 1) * scale; });
+
+  S.players.forEach(function(p){
+    p.live = c.min + infl * (factor[p.pos] || 1) * (p.base - c.min);
+    if (p.live < c.min) p.live = c.min;
+  });
+
+  // scarcity: startable players left vs unfilled league starting slots
+  var scarce = {};
+  POS.forEach(function(p){
+    var supply = undrafted.filter(function(x){ return x.pos === p && x.vor > 0; }).length;
+    var startedTotal = S.players.filter(function(x){ return x.pos === p && x.vor > 0; }).length;
+    var filled = drafted.filter(function(x){ return x.pos === p && x.vor > 0; }).length;
+    var demand = Math.max(0, startedTotal - filled);
+    scarce[p] = { supply:supply, demand:demand, cnt:cnt[p], obs:(cnt[p] ? paid[p]/Math.max(1,basePaid[p]) : null) };
+  });
+
+  var r = myRoster();
+  var mySlotsLeft = Math.max(0, slotsPerTeam() - r.mine.length);
+  var myBudget = c.budget - r.spent;
+  var hardMax = mySlotsLeft > 0 ? myBudget - (mySlotsLeft - 1) * c.min : 0;
+  var softMax = mySlotsLeft > 0 ? myBudget - c.reserve - (mySlotsLeft - 1) * c.min : 0;
+
+  var N = needSet();
+  S.players.forEach(function(p){
+    var cap = Math.max(c.min, Math.floor(Math.min(hardMax, Math.max(c.min, softMax))));
+    var want = p.live;
+    if (N.benchOnly) want = c.min;                       // only bench slots left — pay nothing
+    else if (!N.need[p.pos]) want = p.live * 0.9;        // doesn't fill an open slot
+    p.max = Math.max(c.min, Math.min(cap, Math.round(want)));
+    p.fillsNeed = !!N.need[p.pos];
+    // A target's own ceiling overrides the computed max, but affordability still binds.
+    p.target = Object.prototype.hasOwnProperty.call(S.targets, p.name);
+    p.ceiling = p.target && typeof S.targets[p.name] === "number" ? S.targets[p.name] : null;
+    p.myCap = p.ceiling === null ? p.max : Math.max(c.min, Math.min(cap, p.ceiling));
+  });
+
+  return {
+    infl:infl, slotsLeft:slotsLeft, spots:spots, drafted:drafted.length,
+    moneyLeft:moneyLeft, poolVOR:poolVOR, scarce:scarce, factor:factor,
+    myBudget:myBudget, hardMax:Math.max(0,hardMax), softMax:softMax,
+    mySlotsLeft:mySlotsLeft, roster:r, need:N
+  };
+}
+
+/* ---------------- verdict ---------------- */
+function verdict(p, bid, M){
+  if (bid == null || isNaN(bid) || bid <= 0) return null;
+  if (bid > M.hardMax) return { t:"CAN'T AFFORD", c:"v-pass" };
+  var ratio = bid / Math.max(1, p.live);
+  if (M.need.benchOnly) return { t:"BENCH ONLY", c: bid <= S.cfg.min ? "v-fair" : "v-pass" };
+  // Your own ceiling on a target beats the model — that's the point of setting one.
+  if (p.ceiling !== null && bid > p.ceiling) return { t:"OVER CEILING", c:"v-pass" };
+  if (bid > M.softMax)  return { t:"EATS RESERVE", c:"v-stretch" };
+  if (ratio <= 0.85) return { t:"VALUE", c:"v-value" };
+  if (ratio <= 1.05) return { t:"FAIR", c:"v-fair" };
+  if (ratio <= 1.20) return { t:"STRETCH", c:"v-stretch" };
+  return { t:"PASS", c:"v-pass" };
+}
+
+/* ---------------- rendering ---------------- */
+var $ = function(id){ return document.getElementById(id); };
+function money(n){ return "$" + Math.round(n); }
+
+function render(){
+  if (!S.players.length){
+    // No projections yet — still show the settings-derived numbers rather than stale placeholders.
+    var c = S.cfg, open = slotsPerTeam();
+    $("emptyMsg").style.display = "block";
+    $("tbody").innerHTML = "";
+    $("rowCount").textContent = "";
+    $("gInfl").textContent = "—";
+    $("gMyBudget").textContent = money(c.budget);
+    $("gMyMax").textContent = money(Math.max(c.min, c.budget - c.reserve - (open - 1) * c.min));
+    $("gSlots").textContent = "0/" + open;
+    $("gReserve").textContent = money(c.reserve);
+    $("gRate").textContent = "—";
+    $("gGone").textContent = "0/" + (c.teams * open);
+    $("leaguesub").textContent = c.teams + "-team guillotine · $" + c.budget + " auction · " +
+      startersPerTeam() + " starters + " + c.BEN + " bench";
+    $("myspend").textContent = "$0 spent";
+    renderRoster(null); renderPosMkt(null); renderTargets(null); renderFinder(null);
+    return;
+  }
+  $("emptyMsg").style.display = "none";
+  computeBase();
+  var M = computeMarket();
+
+  // rail
+  var inflPct = Math.round((M.infl - 1) * 100);
+  $("gInfl").textContent = M.infl.toFixed(2) + "×";
+  $("gInfl").title = inflPct >= 0 ? inflPct + "% above base prices" : Math.abs(inflPct) + "% below base prices";
+  $("gMyBudget").textContent = money(M.myBudget);
+  $("gMyMax").textContent = money(Math.max(0, Math.min(M.hardMax, Math.max(S.cfg.min, M.softMax))));
+  $("gSlots").textContent = M.roster.mine.length + "/" + slotsPerTeam();
+  $("gReserve").textContent = money(Math.min(S.cfg.reserve, Math.max(0, M.myBudget)));
+  $("gRate").textContent = M.moneyLeft > 0 ? (M.poolVOR / M.moneyLeft).toFixed(1) : "—";
+  $("gRate").title = "Points above replacement per dollar still in the room";
+  $("gGone").textContent = M.drafted + "/" + M.spots;
+  $("leaguesub").textContent = S.cfg.teams + "-team guillotine · $" + S.cfg.budget + " auction · " +
+    startersPerTeam() + " starters + " + S.cfg.BEN + " bench";
+  $("myspend").textContent = money(M.roster.spent) + " spent";
+
+  renderRoster(M);
+  renderPosMkt(M);
+  renderTargets(M);
+  renderFinder(M);
+  renderTable(M);
+}
+
+function renderRoster(M){
+  var box = $("rosterBox");
+  if (!M){ box.innerHTML = '<div class="note">No roster yet.</div>'; return; }
+  var html = "";
+  M.roster.slots.forEach(function(s){
+    html += '<div class="slotline"><span class="s">' + s.label + '</span>' +
+            (s.p ? '<span class="p">' + esc(s.p.name) + '</span><span class="c">' + money(s.p.price||0) + '</span>'
+                 : '<span class="p vacant">open</span><span class="c">—</span>') +
+            '</div>';
+  });
+  var openStr = M.need.openStarters;
+  html += '<div class="flag' + (M.need.benchOnly ? " warn" : "") + '" style="margin-top:10px;">' +
+    (M.need.benchOnly
+      ? "Every starting slot is filled. Your last slot is bench — bid the minimum on it and keep the rest for free agency."
+      : openStr + " starting slot" + (openStr===1?"":"s") + " open, " + money(M.myBudget) + " in hand" +
+        (M.myBudget - S.cfg.reserve > 0
+          ? " (" + money(Math.max(0, M.myBudget - S.cfg.reserve)) + " spendable, " + money(S.cfg.reserve) + " held back)."
+          : " — you are into your reserve.")) +
+    '</div>';
+  box.innerHTML = html;
+}
+
+function renderPosMkt(M){
+  var box = $("posmkt"), note = $("posnote");
+  if (!M){ box.innerHTML = ""; note.textContent = ""; return; }
+  var html = "";
+  POS.forEach(function(p){
+    var sc = M.scarce[p];
+    var obs = sc.obs;
+    var val, cls = "";
+    if (obs === null || sc.cnt < 3){ val = "—"; }
+    else {
+      var pct = Math.round((obs - 1) * 100);
+      val = (pct > 0 ? "+" : "") + pct + "%";
+      cls = pct > 4 ? "up" : (pct < -4 ? "down" : "");
+    }
+    html += '<div><span class="pv ' + cls + '">' + val + '</span>' +
+            '<span class="pn">' + p + ' · ' + sc.supply + ' left</span></div>';
+  });
+  box.innerHTML = html;
+  note.innerHTML = "Paid versus base price, by position, once four have sold. " +
+    "<b>Red means the room is overpaying there</b> — pivot, or accept that your remaining slot at that position will cost more than the board says. " +
+    "The count is startable players still on the board.";
+}
+
+function esc(s){ return String(s).replace(/[&<>"]/g, function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+
+function renderTargets(M){
+  var box = $("tgtBox"), names = Object.keys(S.targets);
+  $("tgtCount").textContent = names.length;
+  if (!names.length){
+    box.innerHTML = '<div class="note">No targets yet. Star a player on the board, take one from the value finder, or use <b>edit list</b> to paste names in bulk.</div>';
+    return;
+  }
+  var rows = names.map(function(n){
+    var p = null;
+    for (var i=0;i<S.players.length;i++) if (S.players[i].name === n) { p = S.players[i]; break; }
+    return { name:n, p:p };
+  });
+  rows.sort(function(a,b){
+    if (!a.p || !b.p) return a.p ? -1 : 1;
+    if (a.p.drafted !== b.p.drafted) return a.p.drafted ? 1 : -1;
+    return b.p.live - a.p.live;
+  });
+  var html = "";
+  rows.forEach(function(r){
+    var p = r.p;
+    if (!p){
+      html += '<div class="tgtline gone"><span class="pz">?</span><span class="nm">' + esc(r.name) +
+              '</span><span class="chip">no match</span>' +
+              '<button class="star on" data-untarget="' + esc(r.name) + '" title="Remove">&#9733;</button></div>';
+      return;
+    }
+    var cls = "", chip = "";
+    if (p.drafted){
+      cls = p.mine ? "" : "gone";
+      chip = p.mine ? '<span class="chip mine">mine $' + (p.price||0) + '</span>'
+                    : '<span class="chip">gone $' + (p.price||0) + '</span>';
+    } else {
+      var ceil = p.ceiling === null ? p.max : p.ceiling;
+      if (M && p.live <= ceil && p.fillsNeed && !M.need.benchOnly){ cls = "hit"; chip = '<span class="chip buy">in range</span>'; }
+    }
+    html += '<div class="tgtline ' + cls + '">' +
+      '<span class="pz">' + p.pos + '</span>' +
+      '<span class="nm">' + esc(p.name) + '</span>' + chip +
+      (p.drafted ? '' :
+        '<span class="lv">' + money(p.live) + '</span>' +
+        '<input class="ceil num" type="number" min="1" data-ceil="' + esc(p.name) + '" value="' +
+          (p.ceiling === null ? "" : p.ceiling) + '" placeholder="' + p.max + '" title="Your ceiling — blank uses the computed max">') +
+      '<button class="star on" data-untarget="' + esc(p.name) + '" title="Remove">&#9733;</button>' +
+      '</div>';
+  });
+  box.innerHTML = html;
+}
+
+function renderFinder(M){
+  var box = $("finderBox");
+  var pool = S.players.filter(function(p){
+    return !p.drafted && p.gap !== null && p.vor > 0 && !p.target;
+  });
+  if (S.finderNeed && M && !M.need.benchOnly) pool = pool.filter(function(p){ return p.fillsNeed; });
+  pool.sort(function(a,b){ return b.gap - a.gap; });
+  var top = pool.slice(0, 10);
+  if (!top.length){
+    box.innerHTML = '<div class="note">' +
+      (S.players.some(function(p){ return p.gap !== null; })
+        ? "Nothing left with a positive gap at the positions you need."
+        : "Load Sleeper data to get ADP, which is what the gap is measured against.") + '</div>';
+    return;
+  }
+  var html = "";
+  top.forEach(function(p){
+    html += '<div class="fl">' +
+      '<button class="star" data-target="' + esc(p.name) + '" title="Add to targets">&#9734;</button>' +
+      '<span class="pz lab" style="flex:0 0 20px;">' + p.pos + '</span>' +
+      '<span class="nm">' + esc(p.name) + '</span>' +
+      '<span class="lv num" style="font-size:12px; color:var(--ink3);">' + money(p.live) + '</span>' +
+      '<span class="gap pos num" style="font-size:12px; flex:0 0 34px; text-align:right;">+' + Math.round(p.gap) + '</span>' +
+      '</div>';
+  });
+  box.innerHTML = html;
+}
+
+function renderTable(M){
+  var rows = S.players.slice();
+  if (S.filterPos === "TGT") rows = rows.filter(function(p){ return p.target; });
+  else if (S.filterPos !== "ALL") rows = rows.filter(function(p){ return p.pos === S.filterPos; });
+  if (S.search) {
+    var q = S.search.toLowerCase();
+    rows = rows.filter(function(p){ return p.name.toLowerCase().indexOf(q) > -1; });
+  }
+  if (S.hideGone) rows = rows.filter(function(p){ return !p.drafted; });
+  if (S.needOnly) rows = rows.filter(function(p){ return p.fillsNeed; });
+
+  var k = S.sortKey, d = S.sortDir;
+  rows.sort(function(a,b){
+    if (k === "name") return d * a.name.localeCompare(b.name);
+    return d * ((a[k]||0) - (b[k]||0));
+  });
+  rows = rows.slice(0, 300);
+
+  var html = "";
+  rows.forEach(function(p){
+    var bid = S.bids[p.id];
+    var v = p.drafted ? null : verdict(p, parseFloat(bid), M);
+    var deltaCls = p.live > p.base * 1.04 ? "up" : (p.live < p.base * 0.96 ? "down" : "");
+    var gapCell = p.gap === null ? '<span style="color:var(--ink3)">—</span>'
+      : '<span class="gap ' + (p.gap > 0.5 ? "pos" : "neg") + '">' +
+        (p.gap > 0 ? "+" : "") + Math.round(p.gap) + '</span>';
+    html += '<tr class="' + (p.drafted ? "gone " : "") + (p.target ? "tgt-row " : "") +
+              (p.mine ? "mine-row" : "") + '" data-id="' + p.id + '">' +
+      '<td class="l"><button class="star' + (p.target ? " on" : "") + '" data-toggle="' + p.id +
+        '" title="' + (p.target ? "Remove target" : "Add target") + '">' +
+        (p.target ? "&#9733;" : "&#9734;") + '</button></td>' +
+      '<td class="l"><span class="pname">' + esc(p.name) + '</span>' +
+        (p.team ? ' <span class="teamtag">' + esc(p.team) + '</span>' : '') +
+        (p.inj ? ' <span class="inj">' + esc(String(p.inj).slice(0,4)) + '</span>' : '') +
+        (v ? ' <span class="verdict ' + v.c + '">' + v.t + '</span>' : '') + '</td>' +
+      '<td class="l"><span class="posbadge">' + p.pos + '</span></td>' +
+      '<td class="money">' + p.proj.toFixed(0) + '</td>' +
+      '<td class="money">' + p.vor.toFixed(0) + '</td>' +
+      '<td class="money" style="color:var(--ink3)">' + (p.adp == null ? "—" : p.adp.toFixed(1)) + '</td>' +
+      '<td class="money">' + gapCell + '</td>' +
+      '<td class="money live ' + deltaCls + '" title="base ' + money(p.base) + '">' + money(p.live) + '</td>' +
+      '<td class="money">' + (p.drafted ? "—" : money(p.myCap) + (p.ceiling !== null ? "*" : "")) + '</td>' +
+      (p.drafted
+        ? '<td class="l money" colspan="2">' + money(p.price||0) + ' · ' + (p.mine ? "me" : "rival") +
+          ' <button class="mini" data-act="undo" data-id="' + p.id + '">undo</button></td>'
+        : '<td class="l"><input class="bidin num" type="number" min="0" data-id="' + p.id + '" value="' +
+            (bid !== undefined ? esc(bid) : "") + '" placeholder="$"></td>' +
+          '<td class="l"><button class="mini me" data-act="me" data-id="' + p.id + '">Me</button> ' +
+          '<button class="mini" data-act="other" data-id="' + p.id + '">Rival</button></td>') +
+      '</tr>';
+  });
+  $("tbody").innerHTML = html;
+  $("rowCount").textContent = rows.length + " shown";
+}
+
+/* ---------------- actions ---------------- */
+function sell(id, price, mine){
+  var p = S.players[id]; if (!p || p.drafted) return;
+  if (isNaN(price) || price < S.cfg.min) price = S.cfg.min;
+  p.drafted = true; p.price = price; p.mine = !!mine;
+  S.log.push(id); delete S.bids[id];
+  save(); render();
+}
+function undo(id){
+  if (id === undefined){ if (!S.log.length) return; id = S.log.pop(); }
+  else { var i = S.log.lastIndexOf(id); if (i > -1) S.log.splice(i,1); }
+  var p = S.players[id]; if (!p) return;
+  p.drafted = false; p.price = null; p.mine = false;
+  save(); render();
+}
+
+/* ---------------- wiring ---------------- */
+function readCfg(){
+  var c = S.cfg;
+  c.teams  = Math.max(2, +$("cTeams").value || 18);
+  c.budget = Math.max(10, +$("cBudget").value || 200);
+  c.min    = Math.max(1, +$("cMin").value || 1);
+  c.QB = +$("sQB").value||0; c.RB = +$("sRB").value||0; c.WR = +$("sWR").value||0;
+  c.TE = +$("sTE").value||0; c.FLEX = +$("sFLEX").value||0; c.BEN = +$("sBEN").value||0;
+  c.spend = (+$("cSpend").value || 92) / 100;
+  c.reserve = +$("cReserve").value || 0;
+  $("spendLbl").textContent = Math.round(c.spend*100) + "%";
+  $("resLbl").textContent = "$" + c.reserve;
+  $("totalMoney").textContent = (c.teams * c.budget).toLocaleString();
+  save(); render();
+}
+function writeCfg(){
+  var c = S.cfg;
+  $("cTeams").value=c.teams; $("cBudget").value=c.budget; $("cMin").value=c.min;
+  $("sQB").value=c.QB; $("sRB").value=c.RB; $("sWR").value=c.WR;
+  $("sTE").value=c.TE; $("sFLEX").value=c.FLEX; $("sBEN").value=c.BEN;
+  $("cSpend").value=Math.round(c.spend*100); $("cReserve").value=c.reserve;
+  $("spendLbl").textContent = Math.round(c.spend*100) + "%";
+  $("resLbl").textContent = "$" + c.reserve;
+  $("totalMoney").textContent = (c.teams * c.budget).toLocaleString();
+}
+
+["cTeams","cBudget","cMin","sQB","sRB","sWR","sTE","sFLEX","sBEN"].forEach(function(id){
+  $(id).addEventListener("change", readCfg);
+});
+$("cSpend").addEventListener("input", readCfg);
+$("cReserve").addEventListener("input", readCfg);
+
+$("loadBtn").addEventListener("click", function(){
+  var res = parsePaste($("paste").value);
+  if (!res.players.length){
+    $("parseNote").innerHTML = '<span style="color:var(--bad)">Nothing parsed. Each line needs a name, a position code (QB/RB/WR/TE) and a points number.</span>';
+    return;
+  }
+  setPlayers(res.players);
+  var counts = {}; POS.forEach(function(p){ counts[p]=0; });
+  S.players.forEach(function(p){ if(counts[p.pos]!==undefined) counts[p.pos]++; });
+  computeBase();
+  var R = computeReplacement();
+  $("parseNote").innerHTML = "Loaded <b>" + S.players.length + "</b> players — " +
+    POS.map(function(p){ return counts[p] + " " + p; }).join(", ") +
+    (res.skipped ? ". Dropped " + res.skipped + " K/DST." : ".") +
+    "<br>Replacement level: " + POS.filter(function(p){return counts[p];}).map(function(p){
+      return p + " " + Math.round(R.rep[p]); }).join(" · ") + " points.";
+  $("dataCard").open = false;
+  save(); render();
+});
+
+/* ---------------- Sleeper ---------------- */
+function applySleeper(blob, how){
+  var list = fromSleeper(blob);
+  if (!list){
+    $("sleeperNote").innerHTML = '<span style="color:var(--bad)">No Sleeper data baked into this file. Run <code>node refresh-sleeper.js</code> next to it, then reload.</span>';
+    return false;
+  }
+  setPlayers(list);
+  S.src = "Sleeper " + blob.season + " half-PPR, pulled " + blob.fetched;
+  computeBase();
+  var counts = {}, withAdp = 0;
+  POS.forEach(function(p){ counts[p] = 0; });
+  S.players.forEach(function(p){ if (counts[p.pos] !== undefined) counts[p.pos]++; if (p.adp != null) withAdp++; });
+  var R = computeReplacement();
+  $("sleeperNote").innerHTML =
+    "<b>" + S.players.length + "</b> players — " + POS.map(function(p){ return counts[p] + " " + p; }).join(", ") +
+    "; " + withAdp + " with ADP.<br>" + esc(S.src) + (how ? " · " + how : "") +
+    "<br>Replacement: " + POS.filter(function(p){ return counts[p]; })
+      .map(function(p){ return p + " " + Math.round(R.rep[p]); }).join(" · ") + " pts.";
+  $("dataCard").open = false;
+  save(); render();
+  return true;
+}
+
+$("sleeperBtn").addEventListener("click", function(){ applySleeper(SLEEPER, "baked snapshot"); });
+
+$("sleeperLiveBtn").addEventListener("click", function(){
+  var btn = this;
+  btn.disabled = true;
+  $("sleeperNote").textContent = "Fetching from Sleeper…";
+  var season = (SLEEPER && SLEEPER.season) || new Date().getFullYear();
+  var url = "https://api.sleeper.app/projections/nfl/" + season +
+    "?season_type=regular&position[]=QB&position[]=RB&position[]=WR&position[]=TE&order_by=pts_half_ppr";
+  fetch(url).then(function(r){
+    if (!r.ok) throw new Error(r.status + " " + r.statusText);
+    return r.json();
+  }).then(function(rows){
+    var keep = { QB:1, RB:1, WR:1, TE:1 }, out = [];
+    rows.forEach(function(r){
+      var st = r.stats, pl = r.player;
+      if (!st || !pl) return;
+      var pos = pl.position || (pl.fantasy_positions || [])[0];
+      if (!keep[pos] || typeof st.pts_half_ppr !== "number" || st.pts_half_ppr <= 0) return;
+      var nm = ((pl.first_name || "") + " " + (pl.last_name || "")).trim();
+      if (!nm) return;
+      out.push([nm, pos, pl.team || "FA", Math.round(st.pts_half_ppr * 10) / 10,
+        (typeof st.adp_half_ppr === "number" && st.adp_half_ppr < 999) ? Math.round(st.adp_half_ppr * 10) / 10 : null,
+        st.gp || null, pl.injury_status || null]);
+    });
+    out.sort(function(a,b){ return b[3] - a[3]; });
+    applySleeper({ season:String(season), fetched:new Date().toISOString().slice(0,10),
+                   scoring:"half_ppr", source:"Sleeper", players:out }, "live pull");
+  }).catch(function(e){
+    $("sleeperNote").innerHTML = '<span style="color:var(--warn)">Live pull blocked (' + esc(e.message) +
+      ').</span> The hosted page can\'t reach outside hosts. Use <b>Load Sleeper data</b> for the baked snapshot, or run <code>node refresh-sleeper.js</code> and open the local copy.';
+  }).then(function(){ btn.disabled = false; });
+});
+
+/* ---------------- targets ---------------- */
+function setTarget(name, ceiling){
+  S.targets[name] = (typeof ceiling === "number" && isFinite(ceiling) && ceiling > 0) ? ceiling : null;
+  save(); render();
+}
+function clearTarget(name){ delete S.targets[name]; save(); render(); }
+
+$("tgtEditBtn").addEventListener("click", function(){
+  var ed = $("tgtEditor"), showing = ed.style.display !== "none";
+  if (showing){ ed.style.display = "none"; $("tgtBox").style.display = "flex"; this.textContent = "edit list"; return; }
+  $("tgtText").value = Object.keys(S.targets).map(function(n){
+    return S.targets[n] === null ? n : n + " | " + S.targets[n];
+  }).join("\n");
+  ed.style.display = "flex"; $("tgtBox").style.display = "none"; this.textContent = "close";
+  $("tgtMatch").textContent = "";
+});
+$("tgtCancel").addEventListener("click", function(){ $("tgtEditBtn").click(); });
+
+$("tgtSave").addEventListener("click", function(){
+  var lines = $("tgtText").value.split(/\r?\n/), next = {}, unmatched = [];
+  // Case- and punctuation-insensitive lookup so "aj brown" finds "A.J. Brown".
+  var norm = function(s){ return String(s).toLowerCase().replace(/[^a-z]/g, ""); };
+  var index = {};
+  S.players.forEach(function(p){ index[norm(p.name)] = p.name; });
+  lines.forEach(function(line){
+    line = line.trim(); if (!line) return;
+    var parts = line.split("|");
+    var raw = parts[0].trim();
+    var ceil = parts.length > 1 ? parseFloat(parts[1].replace(/[^0-9.]/g, "")) : NaN;
+    if (!raw) return;
+    var hit = index[norm(raw)];
+    if (!hit){ unmatched.push(raw); hit = raw; }
+    next[hit] = isFinite(ceil) && ceil > 0 ? ceil : null;
+  });
+  S.targets = next; save();
+  $("tgtMatch").innerHTML = Object.keys(next).length + " target" + (Object.keys(next).length === 1 ? "" : "s") + " saved." +
+    (unmatched.length ? ' <span style="color:var(--warn)">No match on the board for: ' +
+      esc(unmatched.slice(0, 6).join(", ")) + (unmatched.length > 6 ? " +" + (unmatched.length - 6) + " more" : "") +
+      '. They stay on the list but carry no price.</span>' : "");
+  render();
+});
+
+$("tgtBox").addEventListener("click", function(e){
+  var b = e.target.closest("button[data-untarget]");
+  if (b) clearTarget(b.dataset.untarget);
+});
+$("tgtBox").addEventListener("change", function(e){
+  if (!e.target.classList.contains("ceil")) return;
+  var v = parseFloat(e.target.value);
+  setTarget(e.target.dataset.ceil, isFinite(v) && v > 0 ? v : null);
+});
+$("finderBox").addEventListener("click", function(e){
+  var b = e.target.closest("button[data-target]");
+  if (b) setTarget(b.dataset.target, null);
+});
+$("finderNeed").addEventListener("change", function(){ S.finderNeed = this.checked; render(); });
+
+$("demoBtn").addEventListener("click", function(){
+  var lines = [], rnd = 0;
+  function r(){ rnd = (rnd * 1103515245 + 12345) & 0x7fffffff; return rnd / 0x7fffffff; }
+  var shape = { QB:[38,340,0.55], RB:[70,300,0.9], WR:[90,290,0.85], TE:[24,215,1.25] };
+  Object.keys(shape).forEach(function(p){
+    var n = shape[p][0], top = shape[p][1], decay = shape[p][2];
+    for (var i=0;i<n;i++){
+      var v = top * Math.pow(1 - i/(n*1.5), 1 + decay) + r()*8;
+      lines.push("Demo " + p + " " + (i+1) + "," + p + "," + Math.max(20, v).toFixed(1));
+    }
+  });
+  $("paste").value = lines.join("\n");
+  $("loadBtn").click();
+});
+
+$("posTabs").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if (!b) return;
+  S.filterPos = b.dataset.pos;
+  Array.prototype.forEach.call(this.querySelectorAll("button"), function(x){
+    x.setAttribute("aria-pressed", x === b ? "true" : "false");
+  });
+  render();
+});
+$("search").addEventListener("input", function(){ S.search = this.value.trim(); render(); });
+$("hideGone").addEventListener("change", function(){ S.hideGone = this.checked; render(); });
+$("needOnly").addEventListener("change", function(){ S.needOnly = this.checked; render(); });
+
+document.querySelector("#board thead").addEventListener("click", function(e){
+  var th = e.target.closest("th"); if (!th || !th.dataset.sort) return;
+  if (S.sortKey === th.dataset.sort) S.sortDir *= -1;
+  else {
+    S.sortKey = th.dataset.sort;
+    // Name and ADP read best low-to-high; every money column reads best high-to-low.
+    S.sortDir = (th.dataset.sort === "name" || th.dataset.sort === "adpSort") ? 1 : -1;
+  }
+  render();
+});
+
+$("tbody").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.toggle !== undefined){
+    var tp = S.players[+b.dataset.toggle];
+    if (tp) { if (tp.target) clearTarget(tp.name); else setTarget(tp.name, null); }
+    return;
+  }
+  var id = +b.dataset.id;
+  if (b.dataset.act === "undo") return undo(id);
+  var inp = $("tbody").querySelector('input.bidin[data-id="' + id + '"]');
+  sell(id, parseFloat(inp && inp.value), b.dataset.act === "me");
+});
+
+$("tbody").addEventListener("input", function(e){
+  if (!e.target.classList.contains("bidin")) return;
+  var id = +e.target.dataset.id;
+  S.bids[id] = e.target.value;
+  // repaint only the verdict chip so focus and caret survive
+  var M = (computeBase(), computeMarket());
+  var p = S.players[id];
+  var row = e.target.closest("tr");
+  var cell = row.querySelector("td.l");
+  var chip = cell.querySelector(".verdict");
+  var v = verdict(p, parseFloat(e.target.value), M);
+  if (chip) chip.remove();
+  if (v){
+    var span = document.createElement("span");
+    span.className = "verdict " + v.c; span.textContent = v.t;
+    cell.appendChild(document.createTextNode(" ")); cell.appendChild(span);
+  }
+});
+
+$("tbody").addEventListener("keydown", function(e){
+  if (!e.target.classList.contains("bidin") || e.key !== "Enter") return;
+  var id = +e.target.dataset.id;
+  sell(id, parseFloat(e.target.value), e.shiftKey);   // Enter = rival, Shift+Enter = me
+});
+
+$("undoBtn").addEventListener("click", function(){ undo(); });
+$("resetBtn").addEventListener("click", function(){
+  if (!confirm("Clear every sale and start the draft over? Your projections stay loaded.")) return;
+  S.players.forEach(function(p){ p.drafted=false; p.price=null; p.mine=false; });
+  S.log = []; S.bids = {}; save(); render();
+});
+
+/* ---------------- boot ---------------- */
+writeCfg();
+if (load()) {
+  $("dataCard").open = false;
+  if (S.src) $("sleeperNote").textContent = S.src + " · restored from this browser";
+  render();
+} else if (SLEEPER) {
+  applySleeper(SLEEPER, "loaded on open");   // data is baked in, so start ready to draft
+} else {
+  render();
+}
+
+})();
+</script>

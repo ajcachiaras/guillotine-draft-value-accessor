@@ -1,0 +1,9 @@
+# Local Claude Code settings — machine-specific, not part of the tool
+.claude/
+
+# OS cruft
+Thumbs.db
+desktop.ini
+.DS_Store
+
+node_modules/
